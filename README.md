@@ -100,6 +100,7 @@ exact change first. Answer `y` (yes), `n` (no) or `a` (always allow this tool fo
 | `--local` | Run the local Qwen model (needed for now) |
 | `--effort medium` | Faster replies: turns off the model's step-by-step thinking |
 | `--local-model <id>` | Use a different MLX model from Hugging Face (see below) |
+| `--resume [id]` | Continue the last conversation in this folder (or a specific one) |
 | `--mode ask` / `auto-edit` / `yolo` | How much to ask before acting (see below) |
 | `--workspace <folder>` | Work on a different folder without `cd`-ing into it |
 | `-p "<task>"` | Run one task without the interactive prompt, then exit |
@@ -111,13 +112,36 @@ exact change first. Answer `y` (yes), `n` (no) or `a` (always allow this tool fo
 | Type | To |
 |---|---|
 | `/help` | list commands |
-| `/clear` | start a fresh conversation |
+| `/clear` | start a fresh conversation (the current one stays saved) |
+| `/sessions`, `/resume <n>` | list and resume saved conversations |
+| `/memory`, `/memory edit` | show or edit memory |
+| `/init` | have the agent write a `DRAGONFISH.md` for this project |
+| `/compact` | summarize the conversation to free up context |
 | `/mode auto-edit` | change the permission mode |
 | `/tools` | list the tools the agent can use |
 | `/cost` | show token usage for the session |
 | `/exit` or Ctrl+D | quit |
 | Ctrl+C | stop the current task (press again at an empty prompt to quit) |
 | Esc, then Enter | new line in your message |
+
+### Memory
+
+DragonFish remembers things between sessions in four ways:
+
+| Feature | How it works | Commands |
+|---|---|---|
+| **Saved conversations** | Every conversation is saved automatically to `~/.dragonfish/sessions/`. | `dragonfish --local --resume` continues the last conversation in this folder; `/sessions` lists them; `/resume <number>` switches |
+| **Project memory** | A `DRAGONFISH.md` file in your project folder, read at the start of every session. Write project notes there: how to run and test it, conventions, structure. (An existing `AGENTS.md` is read too.) | `/init` has the agent explore the project and write it; `/memory` shows it; `/memory edit` opens it |
+| **Personal memory** | `~/.dragonfish/MEMORY.md`, for your preferences across all projects. | `/memory edit user` |
+| **Learned facts** | The agent saves useful facts itself with its `remember` tool (it asks first). They are added under a `## Learned` heading in the memory file. | — |
+| **Summaries** | When a long task fills the model's context, DragonFish summarizes the conversation so far and continues from the summary. | `/compact` summarizes now |
+
+Memory files are loaded at the start of a session. If you edit them, start a new conversation
+with `/clear` to pick up the changes. Memory is kept short (about 2,000 tokens) so it fits the
+local model's context, so keep the files focused.
+
+For safety, once the agent has read content from the web, it always asks before saving to
+memory, even in `yolo` mode, so a web page can't plant instructions in your future sessions.
 
 ### Permission modes
 
@@ -196,6 +220,9 @@ dragonfish/
 | Path | Contents |
 |---|---|
 | `~/.dragonfish/models/` | downloaded models |
+| `~/.dragonfish/sessions/` | saved conversations |
+| `~/.dragonfish/MEMORY.md` | your personal memory |
+| `<project>/DRAGONFISH.md` | that project's memory |
 | `~/.dragonfish/history` | your prompt history |
 | `~/.dragonfish/config.toml` | optional default settings (for example `effort = "medium"`) |
 

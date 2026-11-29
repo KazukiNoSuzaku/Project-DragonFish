@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import queue
 import threading
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,8 @@ from dragonfish.cli import commands, theme
 from dragonfish.cli.banner import banner
 from dragonfish.cli.render import Renderer, diff_view, short_args
 from dragonfish.core.agent import Agent
-from dragonfish.core.events import PermissionAnswer, PermissionRequest
+from dragonfish.core.events import AgentEvent, PermissionAnswer, PermissionRequest
+from dragonfish.core.sessions import LoadedSession, SessionBinding
 from dragonfish.tools.base import ToolError
 from dragonfish.tools.fs import make_diff, resolve_in_workspace
 
@@ -36,8 +38,15 @@ class _Ask:
 
 
 class App:
-    def __init__(self, agent: Agent, console: Console | None = None, demo: bool = False):
+    def __init__(
+        self,
+        agent: Agent,
+        console: Console | None = None,
+        demo: bool = False,
+        sessions: SessionBinding | None = None,
+    ):
         self.agent = agent
+        self.sessions = sessions
         self.console = console or Console(highlight=False)
         self.renderer = Renderer(self.console)
         self.demo = demo
@@ -90,8 +99,10 @@ class App:
 
     # -------------------------------------------------------------------- run
 
-    def run(self) -> int:
+    def run(self, resumed: LoadedSession | None = None) -> int:
         self.print_banner()
+        if resumed is not None:
+            self.show_resumed(resumed)
         last_interrupt = False
         while True:
             try:
@@ -116,9 +127,34 @@ class App:
                 continue
             self._run_turn(line)
 
-    def _run_turn(self, text: str) -> None:
+    def show_resumed(self, loaded: LoadedSession) -> None:
+        """Print a short recap of a resumed session: its title and the last exchange."""
+        self.console.print(
+            Text.assemble(
+                ("  Resumed ", theme.MUTED),
+                (loaded.meta.title or loaded.meta.id, f"bold {theme.TEXT}"),
+                (f"  ({loaded.meta.message_count} messages)", theme.MUTED),
+            )
+        )
+        for role, text in recent_exchange(loaded.archived + loaded.messages):
+            label = "you" if role == "user" else "dragonfish"
+            short = text if len(text) < 300 else text[:300] + "…"
+            self.console.print(Text(f"  {label}: {short}", style=theme.MUTED))
+        self.console.print()
+
+    def run_task(self, start: Callable[[threading.Event], Iterator[AgentEvent]]) -> None:
+        """Run an agent generator (a message, /compact, ...) with the live renderer."""
+        self._run_turn(start)
+
+    def _run_turn(self, start: str | Callable[[threading.Event], Iterator[AgentEvent]]) -> None:
+        if isinstance(start, str):
+            text = start
+
+            def start(cancel: threading.Event) -> Iterator[AgentEvent]:
+                return self.agent.run(text, cancel)
+
         cancel = threading.Event()
-        worker = threading.Thread(target=self._work, args=(text, cancel), daemon=True)
+        worker = threading.Thread(target=self._work, args=(start, cancel), daemon=True)
         self.console.print()
         self.renderer.start_turn()
         worker.start()
@@ -141,9 +177,11 @@ class App:
         self.renderer.end_turn()
         worker.join(timeout=1)
 
-    def _work(self, text: str, cancel: threading.Event) -> None:
+    def _work(
+        self, start: Callable[[threading.Event], Iterator[AgentEvent]], cancel: threading.Event
+    ) -> None:
         try:
-            for event in self.agent.run(text, cancel):
+            for event in start(cancel):
                 self._events.put(event)
         except Exception as exc:  # surface unexpected bugs instead of hanging the UI
             from dragonfish.core.events import AgentNotice, TurnFinished
@@ -212,3 +250,21 @@ def permission_preview(req: PermissionRequest, workspace: Path) -> Any:
 def _home(path: str) -> str:
     home = str(Path.home())
     return "~" + path[len(home) :] if path.startswith(home) else path
+
+
+def recent_exchange(messages: list[dict[str, Any]], pairs: int = 1) -> list[tuple[str, str]]:
+    """The last user message and assistant reply with text, oldest first."""
+    found: list[tuple[str, str]] = []
+    for msg in reversed(messages):
+        content = msg["content"]
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
+        texts = [
+            b.get("text", "")
+            for b in blocks
+            if isinstance(b, dict) and b.get("type") == "text" and b.get("text")
+        ]
+        if texts:
+            found.append((msg["role"], " ".join(" ".join(texts).split())))
+        if len(found) >= pairs * 2:
+            break
+    return list(reversed(found))

@@ -43,6 +43,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="run a local open model (Qwen via MLX, Apple Silicon) instead of Claude",
     )
     parser.add_argument(
+        "--resume",
+        nargs="?",
+        const="latest",
+        metavar="ID",
+        help="resume the last conversation in this folder (or the one with this id)",
+    )
+    parser.add_argument(
         "--local-model",
         help="Hugging Face MLX model id (default: mlx-community/Qwen3.5-9B-4bit)",
     )
@@ -120,12 +127,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"error: {exc}\nTip: try the interface offline with: dragonfish --demo", file=sys.stderr
         )
         return 2
+    sessions = None
+    resumed = None
+    if not args.demo:
+        from dragonfish.core.sessions import SessionBinding, SessionStore
+
+        sessions = SessionBinding(SessionStore(settings.data_dir), agent)
+        if args.resume:
+            try:
+                resumed = sessions.resume(args.resume)
+            except KeyError as exc:
+                print(f"error: {exc.args[0]}", file=sys.stderr)
+                return 2
     if args.prompt:
         return run_headless(agent, args.prompt)
 
     from dragonfish.cli.app import App
 
-    return App(agent, demo=args.demo).run()
+    return App(agent, demo=args.demo, sessions=sessions).run(resumed)
 
 
 if __name__ == "__main__":

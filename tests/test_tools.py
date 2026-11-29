@@ -132,7 +132,15 @@ def test_grep(ctx, ws):
 
 def test_default_tool_schemas_are_valid():
     registry = Registry(default_tools())
-    assert registry.names() == ["read_file", "write_file", "edit_file", "list_dir", "grep", "bash"]
+    assert registry.names() == [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "list_dir",
+        "grep",
+        "bash",
+        "remember",
+    ]
     assert registry.validate("write_file", {"path": "a", "content": "b"}) is None
     assert registry.validate("write_file", {"path": "a"}) is not None
 

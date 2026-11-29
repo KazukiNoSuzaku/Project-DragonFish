@@ -43,6 +43,14 @@ class Settings:
     local_context: int = 65536  # Qwen3.5-9B: ~32 KB of KV cache per token -> ~2 GB at 64k
     local_max_tokens: int = 8192
     local_keep_tool_results: int = 6  # newest tool results kept in full when trimming
+    compact_at_tokens: int = 150_000  # Claude: summarize the conversation past this size
+
+    @property
+    def compact_threshold(self) -> int:
+        """Context size (tokens) at which the conversation is summarized."""
+        if self.provider == "local":
+            return int(self.local_context * 0.7)
+        return self.compact_at_tokens
 
     @property
     def tool_output_limit(self) -> int:
@@ -114,7 +122,14 @@ def load_system_prompt(settings: Settings) -> str:
         os=f"{platform.system()} {platform.release()} ({platform.machine()})",
         date=date.today().isoformat(),
         tooling=detect_tooling(settings.workspace),
-    )
+    ).rstrip() + _memory_section(settings)
+
+
+def _memory_section(settings: Settings) -> str:
+    from dragonfish.core.memory import load_memory
+
+    memory = load_memory(settings.workspace, settings.data_dir)
+    return f"\n\n{memory}\n" if memory else "\n"
 
 
 def detect_tooling(workspace: Path) -> str:

@@ -8,12 +8,15 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
+from dragonfish.core.compaction import compacted_history, summary_request
 from dragonfish.core.config import Settings
 from dragonfish.core.events import (
     AgentEvent,
     AgentNotice,
+    Compacted,
     PermissionAnswer,
     PermissionRequest,
+    TextDelta,
     ToolCallReady,
     ToolResultEvent,
     TurnFinished,
@@ -72,8 +75,11 @@ class Agent:
         self.settings = settings
         self.system_prompt = system_prompt
         self.ask_permission = ask_permission
-        self.messages: list[dict[str, Any]] = []
+        self.messages: list[dict[str, Any]] = []  # the working history the model sees
+        self.archived: list[dict[str, Any]] = []  # history replaced by summaries (kept for display)
         self.total_usage = Usage()
+        self.context_tokens = 0  # size of the last request + reply, in tokens
+        self.on_change: Callable[[Agent], None] | None = None  # e.g. save the session
 
     # ------------------------------------------------------------------ public
 
@@ -81,10 +87,39 @@ class Agent:
         """Handle one user message, yielding events until the agent is done or interrupted."""
         cancel = cancel or threading.Event()
         self._append_user_text(user_text)
-        tools = self.registry.schemas()
+        self._changed()
+        try:
+            yield from self._loop(cancel)
+        finally:
+            self._changed()
 
+    def compact(self, cancel: threading.Event | None = None) -> Iterator[AgentEvent]:
+        """Summarize the conversation now (the /compact command)."""
+        cancel = cancel or threading.Event()
+        if len(self.messages) < 2:
+            yield AgentNotice("info", "Nothing to summarize yet.")
+        else:
+            try:
+                yield from self._compact(self.registry.schemas(), cancel)
+            except Cancelled:
+                yield AgentNotice("info", "Interrupted.")
+            finally:
+                self._changed()
+        yield TurnFinished("compacted")
+
+    def reset(self) -> None:
+        self.messages.clear()
+        self.archived.clear()
+        self.context_tokens = 0
+
+    # -------------------------------------------------------------------- loop
+
+    def _loop(self, cancel: threading.Event) -> Iterator[AgentEvent]:
+        tools = self.registry.schemas()
         for _ in range(self.settings.max_iterations):
             try:
+                if self._needs_compaction():
+                    yield from self._compact(tools, cancel)
                 completed = yield from self._stream_one_request(tools, cancel)
             except Cancelled:
                 yield AgentNotice("info", "Interrupted.")
@@ -97,7 +132,8 @@ class Agent:
 
             # Append the assistant turn exactly as returned: thinking blocks must not be altered.
             self.messages.append({"role": "assistant", "content": completed.content})
-            self.total_usage += completed.usage
+            self._record_usage(completed.usage)
+            self._changed()
             yield TurnUsage(completed.usage)
 
             reason = completed.stop_reason
@@ -126,6 +162,7 @@ class Agent:
 
             blocks = yield from self._execute_all(calls, cancel)
             self._append_tool_results(blocks)
+            self._changed()
             if cancel.is_set():
                 yield AgentNotice("info", "Interrupted.")
                 yield TurnFinished("cancelled")
@@ -137,8 +174,57 @@ class Agent:
         )
         yield TurnFinished("max_iterations")
 
-    def reset(self) -> None:
-        self.messages.clear()
+    # -------------------------------------------------------------- compaction
+
+    def _record_usage(self, usage: Usage) -> None:
+        self.total_usage += usage
+        self.context_tokens = (
+            usage.input_tokens
+            + usage.cache_read_tokens
+            + usage.cache_write_tokens
+            + usage.output_tokens
+        )
+
+    def _needs_compaction(self) -> bool:
+        return self.context_tokens > self.settings.compact_threshold and len(self.messages) > 2
+
+    def _compact(
+        self, tools: list[dict[str, Any]], cancel: threading.Event
+    ) -> Generator[AgentEvent, None, None]:
+        """Ask the model for a summary, then continue from it. Raises Cancelled."""
+        before = self.context_tokens
+        yield AgentNotice("info", "Summarizing the conversation to free up context…")
+        summary: list[str] = []
+        try:
+            # Same tools as usual: keeps the cached prompt prefix, and the API requires tool
+            # definitions whenever the history contains tool calls. The prompt says not to call any.
+            stream = self.provider.stream_turn(
+                system=self.system_prompt,
+                messages=summary_request(self.messages),
+                tools=tools,
+                cancel=cancel,
+            )
+            for event in stream:
+                if isinstance(event, TextDelta):
+                    summary.append(event.text)
+                elif isinstance(event, Completed):
+                    self.total_usage += event.usage
+        except ProviderError as exc:
+            yield AgentNotice("warning", f"Could not summarize the conversation: {exc}")
+            return
+        text = "".join(summary).strip()
+        if not text:
+            yield AgentNotice("warning", "The model returned an empty summary; keeping history.")
+            return
+        self.archived.extend(self.messages)
+        self.messages[:] = compacted_history(text)
+        self.context_tokens = len(text) // 4
+        self._changed()
+        yield Compacted(before, text)
+
+    def _changed(self) -> None:
+        if self.on_change is not None:
+            self.on_change(self)
 
     # ----------------------------------------------------------------- helpers
 
@@ -206,7 +292,7 @@ class Agent:
             yield ToolCallReady(item.call.id, item.call.name, item.call.input)
 
         # 2. Read-only tools run concurrently; tools with side effects run one by one, in order.
-        ctx = ToolContext(self.settings.workspace, cancel)
+        ctx = ToolContext(self.settings.workspace, cancel, self.settings.data_dir)
         parallel = [p for p in runnable if p.tool and p.tool.permission in _PARALLEL_SAFE]
         if parallel and not cancel.is_set():
             with ThreadPoolExecutor(max_workers=min(8, len(parallel))) as pool:
