@@ -267,3 +267,28 @@ def test_trailing_ampersand_runs_in_background(ctx):
     assert "Started in the background" in result.output
     os.kill(int(result.output.split("pid ")[1].split(")")[0]), 9)
     assert "[exit code 0]" in run_bash({"command": "true && echo ok"}, ctx).output
+
+
+def test_edit_file_tolerates_pasted_line_numbers(ctx, ws):
+    (ws / "m.py").write_text("def add(a, b):\n    return a + b\n")
+    result = edit_file(
+        {
+            "path": "m.py",
+            "old_string": "     2\t    return a + b",
+            "new_string": (
+                "     2\t    return a + b\n     3\t\n"
+                "     4\tdef sub(a, b):\n     5\t    return a - b"
+            ),
+        },
+        ctx,
+    )
+    assert "Line-number prefixes" in result.output
+    assert (ws / "m.py").read_text() == (
+        "def add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a - b\n"
+    )
+
+
+def test_line_number_stripping_is_only_a_fallback(ctx, ws):
+    (ws / "data.tsv").write_text("1\tone\n2\ttwo\n")  # real content that looks numbered
+    edit_file({"path": "data.tsv", "old_string": "2\ttwo", "new_string": "2\tTWO"}, ctx)
+    assert (ws / "data.tsv").read_text() == "1\tone\n2\tTWO\n"

@@ -117,7 +117,29 @@ def run_headless(agent: Agent, prompt: str) -> int:
     return 0 if finished == "end_turn" else 1
 
 
+def serve_main(argv: Sequence[str]) -> int:
+    """`dragonfish serve`: run the backend for the desktop app."""
+    parser = build_parser()
+    parser.prog = "dragonfish serve"
+    parser.add_argument("--port", type=int, default=0, help="port (default: a free port)")
+    args = parser.parse_args(argv)
+    settings = load_settings(args)
+    try:
+        agent = build_agent(settings, args.demo)
+    except ProviderError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    from dragonfish.server.app import serve
+
+    tools = [agent.registry.get(name) for name in agent.registry.names()]
+    serve(settings, agent.provider, args.port, [t for t in tools if t is not None])
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["serve"]:
+        return serve_main(argv[1:])
     args = build_parser().parse_args(argv)
     settings = load_settings(args)
     try:

@@ -169,3 +169,15 @@ desktop/             the Electron app: main process + preload + React renderer (
 | M7 | Packaged `.dmg` | The app launches from Finder |
 
 Memory comes first (M1–M3) because the desktop app's sidebar and memory page are built on it.
+
+## Status (2026-11-30)
+
+| # | Status |
+|---|---|
+| M1 Sessions + resume | Done |
+| M2 Memory files, `remember`, `/memory`, `/init` | Done |
+| M3 Summarization + `/compact` | Done |
+| M4 `dragonfish serve` + protocol | Done |
+| M5 Electron shell + chat, approvals, sessions | Done |
+| M6 Files panel (Monaco viewer), memory editor, mode switch | Done (model/effort settings page not yet) |
+| M7 Packaged `.dmg` | Not started |

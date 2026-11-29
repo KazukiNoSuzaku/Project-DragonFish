@@ -162,6 +162,35 @@ Use `yolo` only in a throwaway folder.
 
 ---
 
+## Desktop app
+
+DragonFish also has a desktop app: a chat window with tool cards, diffs, approval buttons,
+your saved conversations, a file browser with a code viewer, and a memory editor. It runs the
+same agent as the terminal version.
+
+**Extra requirement:** [Node.js](https://nodejs.org) 22.12 or newer (`node --version` to check).
+
+```bash
+cd desktop
+npm install          # first time only
+npm run build        # first time, and after you change the app's code
+npm start
+```
+
+When the window opens, choose a project folder. The app starts DragonFish in the background
+(it loads the local model, which takes a few seconds) and connects to it.
+
+- The app uses the `dragonfish` command you installed in step 3, so install that first.
+- **File → Open Folder…** (⌘O) switches to another project.
+- Approval cards accept keyboard shortcuts: **Y** allow, **A** always allow, **N** deny.
+- In the message box, `/compact` summarizes the conversation, `/new` starts a new chat and
+  `/init` writes a `DRAGONFISH.md` for the project.
+
+For app development, `npm run dev` starts it with live reload. A downloadable `.dmg` is not
+available yet.
+
+---
+
 ## Choosing a model
 
 | Model | Download | Best for |

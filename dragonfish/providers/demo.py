@@ -77,7 +77,7 @@ class DemoProvider:
         count = len([f for f in files.splitlines() if f and f != "(empty folder)"])
         answer = (
             "This is **offline demo mode**, so no real model is answering.\n\n"
-            f"I listed your workspace and found **{count}** item(s). With an API key, "
+            f"I listed your workspace and found **{count}** item(s). With a real model, "
             "DragonFish would now:\n\n"
             "1. plan the task,\n"
             "2. write the code with its file tools,\n"
@@ -87,7 +87,7 @@ class DemoProvider:
             "def dragonfish(task: str) -> str:\n"
             '    return "plan → build → test → fix → ship"\n'
             "```\n\n"
-            "Add `ANTHROPIC_API_KEY` to `.env` and run `dragonfish` without `--demo`."
+            "Run `dragonfish --local` to use the real local model."
         )
         for i in range(0, len(answer), 6):
             yield TextDelta(answer[i : i + 6])
