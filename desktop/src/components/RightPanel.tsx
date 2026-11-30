@@ -1,6 +1,6 @@
 import Editor from "@monaco-editor/react";
 import { useEffect, useMemo, useState } from "react";
-import { languageFor } from "../monaco";
+import { languageFor, useMonacoTheme } from "../monaco";
 import type { FileEntry, MemoryFile } from "../protocol";
 
 type Tab = "files" | "memory";
@@ -101,6 +101,7 @@ function MemoryEditor({ label, hint, file, onSave }: {
 
 export function RightPanel(props: Props) {
   const tree = useMemo(() => buildTree(props.files), [props.files]);
+  const monacoTheme = useMonacoTheme();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (p: string) =>
     setOpen((prev) => {
@@ -145,7 +146,7 @@ export function RightPanel(props: Props) {
               </div>
               <Editor
                 height="100%"
-                theme="dragonfish"
+                theme={monacoTheme}
                 path={props.openFile.path}
                 language={languageFor(props.openFile.path)}
                 value={props.openFile.content}

@@ -4,7 +4,7 @@
 // "ready" line, and opens the window. The renderer gets the port and token through the
 // preload bridge, never through the page itself.
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -55,6 +55,23 @@ const MODEL_PRESETS = [
 ];
 const DEFAULT_SETTINGS = { model: MODEL_PRESETS[0].id, effort: "high", mode: "ask" };
 const EFFORTS = ["low", "medium", "high"];
+const APPEARANCES = ["system", "light", "dark"]; // light = Sumi Ink, dark = Pearl Glow
+const WINDOW_BACKGROUND = { light: "#ebe4d8", dark: "#070707" };
+
+function currentAppearance() {
+  const saved = readState().appearance;
+  return APPEARANCES.includes(saved) ? saved : "system";
+}
+
+// The page's CSS follows prefers-color-scheme, which follows nativeTheme.themeSource.
+function applyAppearance(appearance) {
+  nativeTheme.themeSource = appearance;
+  win?.setBackgroundColor(windowBackground());
+}
+
+function windowBackground() {
+  return nativeTheme.shouldUseDarkColors ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light;
+}
 const MODES = ["ask", "auto-edit", "yolo"];
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
@@ -201,7 +218,7 @@ function createWindow() {
     minWidth: 980,
     minHeight: 620,
     title: "DragonFish",
-    backgroundColor: "#0b1220",
+    backgroundColor: windowBackground(),
     titleBarStyle: "hiddenInset",
     show: !SMOKE,
     webPreferences: {
@@ -323,11 +340,18 @@ ipcMain.handle("workspace:choose", async () => {
 });
 ipcMain.handle("settings:get", () => ({
   settings: currentSettings(),
+  appearance: currentAppearance(),
   defaults: DEFAULT_SETTINGS,
   presets: MODEL_PRESETS.map((p) => ({ ...p, downloaded: isDownloaded(p.id) })),
   modelsDir: path.join(dataDir(), "models"),
   overridden: Boolean(process.env.DRAGONFISH_ARGS),
 }));
+ipcMain.handle("appearance:set", (_event, appearance) => {
+  if (!APPEARANCES.includes(appearance)) return { ok: false };
+  writeState({ appearance });
+  applyAppearance(appearance);
+  return { ok: true };
+});
 ipcMain.handle("settings:downloaded", (_event, modelId) =>
   MODEL_ID.test(String(modelId)) ? isDownloaded(String(modelId)) : false,
 );
@@ -349,6 +373,8 @@ ipcMain.handle("backend:restart", async () => {
 });
 
 app.whenReady().then(() => {
+  nativeTheme.themeSource = currentAppearance();
+  nativeTheme.on("updated", () => win?.setBackgroundColor(windowBackground()));
   buildMenu();
   const workspace = process.env.DRAGONFISH_WORKSPACE || readState().workspace;
   if (workspace && fs.existsSync(workspace)) startBackend(workspace);

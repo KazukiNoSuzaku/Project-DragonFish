@@ -75,7 +75,7 @@ class App:
             style=PTStyle.from_dict(
                 {
                     "bottom-toolbar": f"noreverse bg:default {theme.MUTED}",
-                    "prompt": f"bold {theme.BRIGHT_TEAL}",
+                    "prompt": f"bold {theme.ACCENT_BRIGHT}",
                 }
             ),
         )
@@ -201,7 +201,7 @@ class App:
 
     def _ask_user(self, req: PermissionRequest, cancel: threading.Event) -> PermissionAnswer:
         q = Text()
-        q.append("  ◆ ", style=f"bold {theme.GOLD}")
+        q.append("  ◆ ", style=f"bold {theme.ATTENTION}")
         q.append(req.name, style=f"bold {theme.TEXT}")
         q.append(f"  {short_args(req.input, 90)}\n", style=theme.MUTED)
         q.append(f"    {req.reason}", style=theme.MUTED)
@@ -214,7 +214,7 @@ class App:
             try:
                 answer = (
                     self.console.input(
-                        f"    [bold {theme.GOLD}]Allow?[/] "
+                        f"    [bold {theme.ATTENTION}]Allow?[/] "
                         f"[{theme.MUTED}](y)es · (n)o · (a)lways[/] "
                     )
                     .strip()

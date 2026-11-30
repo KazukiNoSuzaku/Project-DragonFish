@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("dragonfish", {
   onBackendRestarted: (callback) => ipcRenderer.on("backend:restarted", () => callback()),
   onBackendStatus: (callback) => ipcRenderer.on("backend:status", (_event, message) => callback(message)),
   getSettings: () => ipcRenderer.invoke("settings:get"),
+  setAppearance: (appearance) => ipcRenderer.invoke("appearance:set", appearance),
   isDownloaded: (modelId) => ipcRenderer.invoke("settings:downloaded", modelId),
   saveSettings: (settings, sessionId) => ipcRenderer.invoke("settings:set", settings, sessionId),
   onOpenSettings: (callback) => ipcRenderer.on("settings:open", () => callback()),

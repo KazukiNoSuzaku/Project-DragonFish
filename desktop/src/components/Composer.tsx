@@ -1,7 +1,15 @@
+import type { Mode } from "../protocol";
 import { useEffect, useRef, useState } from "react";
+
+const MODE_HINT: Record<Mode, string> = {
+  ask: "DragonFish asks before changing files or running commands.",
+  "auto-edit": "DragonFish changes files freely and asks before running commands.",
+  yolo: "DragonFish changes files and runs commands without asking.",
+};
 
 interface Props {
   busy: boolean;
+  mode: Mode;
   disabled: boolean;
   draft: string;
   setDraft: (text: string) => void;
@@ -9,7 +17,7 @@ interface Props {
   onCancel: () => void;
 }
 
-export function Composer({ busy, disabled, draft, setDraft, onSend, onCancel }: Props) {
+export function Composer({ busy, mode, disabled, draft, setDraft, onSend, onCancel }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [composing, setComposing] = useState(false);
 
@@ -63,7 +71,7 @@ export function Composer({ busy, disabled, draft, setDraft, onSend, onCancel }: 
         )}
       </div>
       <div className="composer-hint">
-        Type <code>/compact</code> to summarize, <code>/new</code> for a new chat. DragonFish asks before changing files or running commands.
+        Type <code>/compact</code> to summarize, <code>/new</code> for a new chat. {MODE_HINT[mode]}
       </div>
     </div>
   );

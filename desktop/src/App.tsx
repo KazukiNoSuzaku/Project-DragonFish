@@ -121,6 +121,7 @@ export function App() {
         />
         <Composer
           busy={state.busy}
+          mode={s.mode}
           disabled={false}
           draft={draft}
           setDraft={setDraft}

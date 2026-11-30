@@ -136,8 +136,11 @@ export interface ModelPreset {
   downloaded: boolean;
 }
 
+export type Appearance = "system" | "light" | "dark";
+
 export interface SettingsInfo {
   settings: AppSettings;
+  appearance: Appearance;
   defaults: AppSettings;
   presets: ModelPreset[];
   modelsDir: string;
@@ -154,6 +157,7 @@ declare global {
       onBackendRestarted: (callback: () => void) => void;
       onBackendStatus: (callback: (message: string) => void) => void;
       getSettings: () => Promise<SettingsInfo>;
+      setAppearance: (appearance: Appearance) => Promise<{ ok: boolean }>;
       isDownloaded: (modelId: string) => Promise<boolean>;
       saveSettings: (settings: AppSettings, sessionId: string | null) => Promise<{ ok: boolean; error?: string }>;
       onOpenSettings: (callback: () => void) => void;

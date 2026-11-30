@@ -231,6 +231,8 @@ For app development, `npm run dev` starts it with live reload.
     the progress).
   - **Reasoning**: thinking on (best results) or off (faster).
   - **Default permission mode**: ask, auto-edit or yolo.
+  - **Appearance**: System (follows macOS), Sumi Ink (light: ink on washi paper) or
+    Pearl Glow (dark: pearl and gold on black). This one applies immediately.
 
   Saving restarts the agent with the new settings, and your conversation stays open.
 - Approval cards accept keyboard shortcuts: **Y** allow, **A** always allow, **N** deny.

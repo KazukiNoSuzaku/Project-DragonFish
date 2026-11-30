@@ -116,7 +116,9 @@ class Renderer:
             self.session_usage += event.usage
         elif isinstance(event, AgentNotice):
             self._flush_segment()
-            color = {"info": theme.MUTED, "warning": theme.GOLD, "error": theme.ERROR}[event.level]
+            color = {"info": theme.MUTED, "warning": theme.ATTENTION, "error": theme.ERROR}[
+                event.level
+            ]
             self._print(Text(f"  {event.message}", style=color))
         elif isinstance(event, Compacted):
             self._flush_segment()
@@ -125,7 +127,7 @@ class Renderer:
                     f"  ─── earlier conversation summarized "
                     f"({format_tokens(event.tokens_before)} tokens → "
                     f"{format_tokens(len(event.summary) // 4)}) ───",
-                    style=theme.EMBER,
+                    style=theme.HIGHLIGHT,
                 )
             )
         elif isinstance(event, TurnFinished):
@@ -146,7 +148,7 @@ class Renderer:
             parts.append(_progress(self._progress))
         elapsed = time.monotonic() - self._turn_start
         status = Text()
-        status.append(f"{self._verb}… ", style=f"bold {theme.EMBER}")
+        status.append(f"{self._verb}… ", style=f"bold {theme.HIGHLIGHT}")
         detail = f"{elapsed:.0f}s"
         out_tokens = self._turn_usage.output_tokens
         if out_tokens:
@@ -154,7 +156,7 @@ class Renderer:
         if self._status:
             detail += f" · {self._status}"
         status.append(f"({detail} · Ctrl+C to interrupt)", style=theme.MUTED)
-        parts.append(Spinner("dots", text=status, style=theme.BRIGHT_TEAL))
+        parts.append(Spinner("dots", text=status, style=theme.ACCENT_BRIGHT))
         return Group(*parts)
 
     def _ensure_live(self) -> None:
@@ -192,7 +194,7 @@ class Renderer:
     def _print_tool_card(self, event: ToolResultEvent) -> None:
         info = self._pending_tools.pop(event.id, event.name)
         name, _, args = info.partition("\0")
-        color = theme.ERROR if event.is_error else theme.TEAL
+        color = theme.ERROR if event.is_error else theme.ACCENT
         header = Text()
         header.append("◆ ", style=f"bold {color}")
         header.append(name, style=f"bold {theme.TEXT}")
@@ -246,6 +248,6 @@ def _assistant(markdown: str) -> Any:
 
 def _progress(note: str) -> Text:
     text = Text("  ")
-    text.append("∙ ", style=theme.EMBER)
+    text.append("∙ ", style=theme.HIGHLIGHT)
     text.append(note.strip(), style=f"italic {theme.MUTED}")
     return text

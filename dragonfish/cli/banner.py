@@ -1,4 +1,4 @@
-"""The startup banner: a pixel-art dragonfish and a blocky pixel title.
+"""The startup banner: a pixel-art pearl dragonfish and a blocky pixel title.
 
 Pixels are drawn with half-block characters: each terminal cell shows two pixels stacked
 vertically ("▀" with the top pixel as foreground and the bottom pixel as background).
@@ -15,29 +15,32 @@ from dragonfish import __version__
 from dragonfish.cli import theme
 
 PALETTE = {
-    "T": theme.DEEP_TEAL,
-    "t": theme.TEAL,
-    "b": theme.BRIGHT_TEAL,
-    "E": theme.EMBER,
-    "G": theme.GOLD,
-    "W": "#F8FAFC",
-    "K": "#020617",
+    "P": "#F3EEE6",  # pearl body
+    "p": "#A8A093",  # shaded belly
+    "F": "#CDBFA6",  # translucent fins
+    "G": theme.ACCENT,  # gold eye
+    "W": theme.ACCENT_DEEP,  # whiskers
+    "o": "#6B6458",  # bubbles
 }
 
-# A deep-sea dragonfish facing right, with a glowing lure on its chin barbel.
+# A pearl dragonfish curled in a C: head top left, body sweeping round to the tail.
 SPRITE = [
-    "..............................",
-    "......b.........TTTT..........",
-    ".....bTb....TTTTttttTTT.......",
-    "....bTTTb.TTtttttttttttTT.....",
-    "...bTTTTTTtttbbbbtttttWKtT....",
-    "....bTTTb.TttttttttttttTWEW...",
-    ".....bTb...TTtttttttttTWEWE...",
-    "......b.....TTTTtttttTT...E...",
-    "...............TTTTTT......E..",
-    "............................G.",
-    "...........................GEG",
-    "............................G.",
+    "............................",
+    "..o.........FFF.............",
+    "........PPPPPPPPFF.......o..",
+    "....WPPPPPPPPPPPPPF.........",
+    "..WPPGPPPPP..pPPPPPF........",
+    ".W..PPPP.......pPPPPF.......",
+    "W.............o.pPPPPF......",
+    "..................pPPPF.....",
+    "..................pPPPF.....",
+    ".................pPPPP......",
+    "...............ppPPPP.......",
+    ".FF.......ppppPPPPPP........",
+    "..FFF.ppPPPPPPPPPP..........",
+    "...FFFPPPPPPPP.......o......",
+    "..FF...FF...................",
+    "............................",
 ]
 
 # 5x5 pixel font for the title.
@@ -96,7 +99,7 @@ def title_pixels(word: str = "DRAGONFISH") -> list[list[str | None]]:
     for line in glyph_rows:
         grid.append(
             [
-                _lerp(theme.BRIGHT_TEAL, theme.EMBER, x / max(1, width - 1)) if c == "1" else None
+                _lerp(theme.ACCENT, theme.HIGHLIGHT, x / max(1, width - 1)) if c == "1" else None
                 for x, c in enumerate(line)
             ]
         )
@@ -125,12 +128,12 @@ def banner(
     grid.add_row(render_pixels(sprite_pixels()), right)
 
     tips = Text()
-    tips.append("\n  /help", style=f"bold {theme.BRIGHT_TEAL}")
+    tips.append("\n  /help", style=f"bold {theme.ACCENT_BRIGHT}")
     tips.append(" commands  ·  ", style=theme.MUTED)
-    tips.append("Ctrl+C", style=f"bold {theme.BRIGHT_TEAL}")
+    tips.append("Ctrl+C", style=f"bold {theme.ACCENT_BRIGHT}")
     tips.append(" interrupt  ·  ", style=theme.MUTED)
-    tips.append("Esc then Enter", style=f"bold {theme.BRIGHT_TEAL}")
+    tips.append("Esc then Enter", style=f"bold {theme.ACCENT_BRIGHT}")
     tips.append(" new line  ·  ", style=theme.MUTED)
-    tips.append("/exit", style=f"bold {theme.BRIGHT_TEAL}")
+    tips.append("/exit", style=f"bold {theme.ACCENT_BRIGHT}")
     tips.append(" quit\n", style=theme.MUTED)
     return Group(Text(""), grid, tips)

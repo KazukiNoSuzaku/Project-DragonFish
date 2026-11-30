@@ -75,7 +75,7 @@ export function Chat(props: Props) {
               ) : (
                 <div key={i} className="msg assistant">
                   <div className="avatar">
-                    <Logo size={26} />
+                    <Logo size={26} decor={false} />
                   </div>
                   <div className={`markdown ${item.streaming ? "streaming" : ""}`}>
                     <Markdown remarkPlugins={[remarkGfm]}>{item.text}</Markdown>

@@ -2,7 +2,7 @@
 // Saved by the Electron main process; saving restarts the backend and keeps the conversation.
 
 import { useEffect, useState } from "react";
-import type { AppSettings, Mode, SettingsInfo } from "../protocol";
+import type { AppSettings, Appearance, Mode, SettingsInfo } from "../protocol";
 
 const EFFORTS: { value: AppSettings["effort"]; label: string; note: string }[] = [
   { value: "high", label: "Thinking on", note: "Reasons step by step before acting. Best results; slower." },
@@ -13,6 +13,12 @@ const MODES: { value: Mode; label: string; note: string }[] = [
   { value: "ask", label: "Ask", note: "Asks before changing files or running commands." },
   { value: "auto-edit", label: "Auto-edit", note: "Changes files freely; asks before running commands." },
   { value: "yolo", label: "Yolo", note: "Never asks. Use only in a throwaway folder." },
+];
+
+const APPEARANCES: { value: Appearance; label: string; note: string }[] = [
+  { value: "system", label: "System", note: "Follows macOS: Sumi Ink in light mode, Pearl Glow in dark mode." },
+  { value: "light", label: "Sumi Ink", note: "Always light: ink on washi paper with a seal-red accent." },
+  { value: "dark", label: "Pearl Glow", note: "Always dark: pearl and gold on black." },
 ];
 
 const CUSTOM = "custom";
@@ -31,11 +37,13 @@ export function Settings({ busy, onClose, onSave }: Props) {
   const [customDownloaded, setCustomDownloaded] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [appearance, setAppearance] = useState<Appearance>("system");
 
   useEffect(() => {
     window.dragonfish?.getSettings().then((result) => {
       setInfo(result);
       setDraft(result.settings);
+      setAppearance(result.appearance ?? "system");
       const preset = result.presets.some((p) => p.id === result.settings.model);
       setChoice(preset ? result.settings.model : CUSTOM);
       if (!preset) setCustomId(result.settings.model);
@@ -94,6 +102,25 @@ export function Settings({ busy, onClose, onSave }: Props) {
             DRAGONFISH_ARGS is set, so the backend ignores these settings until you unset it.
           </div>
         )}
+
+        <section>
+          <h3>Appearance</h3>
+          <div className="segmented">
+            {APPEARANCES.map((a) => (
+              <button
+                key={a.value}
+                className={appearance === a.value ? "on" : ""}
+                onClick={() => {
+                  setAppearance(a.value);
+                  window.dragonfish?.setAppearance(a.value); // applies now, no restart
+                }}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+          <p className="settings-help">{APPEARANCES.find((a) => a.value === appearance)?.note}</p>
+        </section>
 
         <section>
           <h3>Model</h3>

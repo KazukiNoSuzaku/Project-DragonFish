@@ -29,7 +29,7 @@ class Command:
 def _help(app: App, arg: str) -> bool:
     table = Table.grid(padding=(0, 2))
     for cmd in COMMANDS.values():
-        table.add_row(Text(f"/{cmd.name}", style=f"bold {theme.BRIGHT_TEAL}"), cmd.help)
+        table.add_row(Text(f"/{cmd.name}", style=f"bold {theme.ACCENT_BRIGHT}"), cmd.help)
     app.console.print(table)
     return True
 
@@ -83,7 +83,7 @@ def _tools(app: App, arg: str) -> bool:
         assert tool is not None
         app.console.print(
             Text.assemble(
-                ("  ◆ ", theme.TEAL),
+                ("  ◆ ", theme.ACCENT),
                 (name, f"bold {theme.TEXT}"),
                 (f"  [{tool.permission.value}]", theme.MUTED),
             )
@@ -103,7 +103,7 @@ def _sessions(app: App, arg: str) -> bool:
     for i, meta in enumerate(metas[:20], 1):
         current = meta.id == app.sessions.meta.id
         table.add_row(
-            Text(f"{i:>2}", style=f"bold {theme.BRIGHT_TEAL}"),
+            Text(f"{i:>2}", style=f"bold {theme.ACCENT_BRIGHT}"),
             Text(meta.updated.replace("T", " ")[:16], style=theme.MUTED),
             Text(
                 (meta.title or "(untitled)") + ("  ← current" if current else ""), style=theme.TEXT
@@ -124,7 +124,7 @@ def _resume(app: App, arg: str) -> bool:
     try:
         loaded = app.sessions.resume(arg)
     except KeyError as exc:
-        app.console.print(Text(f"  {exc.args[0]}", style=theme.GOLD))
+        app.console.print(Text(f"  {exc.args[0]}", style=theme.ATTENTION))
         return True
     app.show_resumed(loaded)
     return True
@@ -213,6 +213,6 @@ def dispatch(app: App, line: str) -> bool:
     name = ALIASES.get(name, name)
     cmd = COMMANDS.get(name)
     if cmd is None:
-        app.console.print(Text(f"  Unknown command /{name}. Try /help.", style=theme.GOLD))
+        app.console.print(Text(f"  Unknown command /{name}. Try /help.", style=theme.ATTENTION))
         return True
     return cmd.run(app, arg.strip())
