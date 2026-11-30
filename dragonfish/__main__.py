@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
+from typing import Any
 
 from dragonfish import __version__
 from dragonfish.core.agent import Agent
@@ -40,7 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--local",
         action="store_true",
-        help="run a local open model (Qwen via MLX, Apple Silicon) instead of Claude",
+        help="run a local open model (Qwen, in-process: MLX on Apple Silicon, llama.cpp "
+        "elsewhere) instead of Claude",
     )
     parser.add_argument(
         "--resume",
@@ -51,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--local-model",
-        help="Hugging Face MLX model id (default: mlx-community/Qwen3.5-9B-4bit)",
+        help="Hugging Face model repo id (default: a Qwen3.5 size picked for this machine)",
     )
     return parser
 
@@ -67,7 +70,7 @@ def build_agent(settings: Settings, demo: bool, interactive: bool = True) -> Age
         provider = DemoProvider()
         registry = Registry([LOOK_AROUND])
     elif settings.provider == "local":
-        provider = _start_local(settings, interactive)
+        provider, settings = _start_local(settings, interactive)  # settings gain the model
     else:
         from dragonfish.providers.anthropic_provider import AnthropicProvider
 
@@ -81,8 +84,8 @@ def build_agent(settings: Settings, demo: bool, interactive: bool = True) -> Age
     )
 
 
-def _start_local(settings: Settings, interactive: bool = True) -> Provider:
-    """Load the local model, downloading it first if needed.
+def _start_local(settings: Settings, interactive: bool = True) -> tuple[Provider, Settings]:
+    """Pick, download if needed, and load the local model.
 
     Interactive (the CLI) asks before downloading. Non-interactive (`dragonfish serve`, started
     by the desktop app, where the user picked the model in Settings) downloads straight away
@@ -90,31 +93,30 @@ def _start_local(settings: Settings, interactive: bool = True) -> Provider:
     """
     from rich.console import Console
 
-    from dragonfish.providers import local_mlx
+    from dragonfish.providers.local_engines import start_local
+    from dragonfish.providers.local_models import ModelChoice
 
     console = Console(stderr=True)
-    if not local_mlx.mlx_available():
-        raise ProviderError(
-            "Local models need the MLX extra (Apple Silicon only). Install it with: "
-            "uv sync --extra local"
-        )
-    if not local_mlx.is_downloaded(settings) and not interactive:
-        _status(f"Downloading {settings.local_model} (first use only; this can take a while)…")
-        local_mlx.download_model(settings)
-    if not local_mlx.is_downloaded(settings):
-        target = local_mlx.model_dir(settings)
+
+    def confirm(choice: ModelChoice, target: Path) -> bool:
+        size = f" (about {choice.size_gb:g} GB)" if choice.size_gb else ""
+        name = choice.file or choice.repo
+        if not interactive:
+            _status(f"Downloading {name}{size} (first use only; this can take a while)…")
+            return True
         console.print(
-            f"[bold]{settings.local_model}[/] is not downloaded yet (about 6 GB).\n"
+            f"[bold]{name}[/] is not downloaded yet{size}; {choice.reason}.\n"
             f"It will be saved to {target}."
         )
-        if console.input("Download it now? [Y/n] ").strip().lower() not in ("", "y", "yes"):
-            raise ProviderError("Local model not downloaded.")
-        local_mlx.download_model(settings)
-    if not interactive:
-        _status(f"Loading {settings.display_model} into memory…")
-        return local_mlx.LocalMLXProvider(settings)
-    with console.status(f"Loading {settings.display_model} into memory…", spinner="dots"):
-        return local_mlx.LocalMLXProvider(settings)
+        return console.input("Download it now? [Y/n] ").strip().lower() in ("", "y", "yes")
+
+    def loading(message: str) -> AbstractContextManager[Any]:
+        if interactive:
+            return console.status(message, spinner="dots")
+        _status(message)
+        return nullcontext()
+
+    return start_local(settings, confirm, loading=loading)
 
 
 def _status(message: str) -> None:
@@ -154,11 +156,16 @@ def serve_main(argv: Sequence[str]) -> int:
     from dragonfish.server.app import serve
 
     tools = [agent.registry.get(name) for name in agent.registry.names()]
-    serve(settings, agent.provider, args.port, [t for t in tools if t is not None], args.resume)
+    serve(
+        agent.settings, agent.provider, args.port, [t for t in tools if t is not None], args.resume
+    )
     return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from dragonfish.platform.console import ensure_utf8_stdio
+
+    ensure_utf8_stdio()
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["serve"]:
         return serve_main(argv[1:])

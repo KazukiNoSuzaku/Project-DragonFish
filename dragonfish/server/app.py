@@ -23,7 +23,12 @@ from urllib.parse import urlparse
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from dragonfish.core.agent import Agent
-from dragonfish.core.config import PERMISSION_MODES, Settings, load_system_prompt
+from dragonfish.core.config import (
+    DEFAULT_LOCAL_CONTEXT,
+    PERMISSION_MODES,
+    Settings,
+    load_system_prompt,
+)
 from dragonfish.core.events import AgentNotice, PermissionAnswer, PermissionRequest, TurnFinished
 from dragonfish.core.memory import project_memory_path, user_memory_path
 from dragonfish.core.permissions import PermissionGate
@@ -101,7 +106,9 @@ class Backend:
             "effort": s.effort,
             "mode": self.gate.mode,
             "workspace": str(s.workspace),
-            "context_limit": s.local_context if s.provider == "local" else 1_000_000,
+            "context_limit": (s.local_context or DEFAULT_LOCAL_CONTEXT)
+            if s.provider == "local"
+            else 1_000_000,
             "context_tokens": self.agent.context_tokens,
             "busy": self.busy,
             "session": asdict(self.binding.meta),

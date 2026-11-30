@@ -267,4 +267,6 @@ def test_compaction_survives_resume(ws, home):
 
 def test_threshold_depends_on_provider():
     assert Settings().compact_threshold == 150_000
-    assert Settings(provider="local").compact_threshold == int(65536 * 0.7)
+    assert Settings(provider="local", local_context=65536).compact_threshold == int(65536 * 0.7)
+    # Before a model is chosen, a default window is assumed.
+    assert Settings(provider="local").compact_threshold == int(32768 * 0.7)
