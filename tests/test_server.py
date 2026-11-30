@@ -207,3 +207,21 @@ def test_set_mode(ws_dir, tmp_path):
         ws.send_json({"type": "set_mode", "mode": "nonsense"})
         assert ws.receive_json()["mode"] == "auto-edit"
     assert backend.gate.mode == "auto-edit"
+
+
+def test_backend_resumes_a_session_on_restart(ws_dir, tmp_path):
+    """The app restarts the backend after a settings change and passes the session id."""
+    client, backend = make_client(ws_dir, tmp_path, [mock_turn("kept reply")])
+    with client.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.send_json({"type": "send_message", "text": "keep me"})
+        receive_until(ws, is_event("turn_finished"))
+    session_id = backend.binding.meta.id
+
+    settings = Settings(workspace=ws_dir, data_dir=tmp_path / "home")
+    restarted = Backend(settings, MockProvider([]), resume=session_id)
+    assert restarted.binding.meta.id == session_id
+    assert [i["text"] for i in restarted.state()["transcript"]] == ["keep me", "kept reply"]
+
+    # An unknown id (e.g. a conversation that was never saved) starts fresh instead of failing.
+    fresh = Backend(settings, MockProvider([]), resume="does-not-exist")
+    assert fresh.state()["transcript"] == []

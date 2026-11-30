@@ -22,6 +22,7 @@ interface Props {
   onResume: (id: string) => void;
   onDelete: (id: string) => void;
   onChooseWorkspace: () => void;
+  onSettings: () => void;
 }
 
 export function Sidebar(props: Props) {
@@ -70,11 +71,16 @@ export function Sidebar(props: Props) {
         ))}
       </nav>
 
-      <button className="workspace" onClick={props.onChooseWorkspace} disabled={busy} title={workspace ?? ""}>
-        <span className="workspace-icon">▣</span>
-        <span className="workspace-name">{workspace ? folderName(workspace) : "Open folder…"}</span>
-        <span className="workspace-change">change</span>
-      </button>
+      <div className="sidebar-foot">
+        <button className="workspace" onClick={props.onChooseWorkspace} disabled={busy} title={workspace ?? ""}>
+          <span className="workspace-icon">▣</span>
+          <span className="workspace-name">{workspace ? folderName(workspace) : "Open folder…"}</span>
+          <span className="workspace-change">change</span>
+        </button>
+        <button className="gear" onClick={props.onSettings} title="Settings (⌘,)" aria-label="Settings">
+          ⚙
+        </button>
+      </div>
     </aside>
   );
 }

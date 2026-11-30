@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import type {
   AgentEvent,
+  AppSettings,
   ClientMessage,
   FileEntry,
   MemoryFile,
@@ -39,6 +40,7 @@ export interface UIState {
   contextTokens: number;
   costUsd: number;
   toast: string | null;
+  backendStatus: string | null;
 }
 
 const initial: UIState = {
@@ -57,6 +59,7 @@ const initial: UIState = {
   contextTokens: 0,
   costUsd: 0,
   toast: null,
+  backendStatus: null,
 };
 
 type Action =
@@ -65,7 +68,8 @@ type Action =
   | { type: "user_message"; text: string }
   | { type: "answered"; id: string }
   | { type: "close_file" }
-  | { type: "dismiss_toast" };
+  | { type: "dismiss_toast" }
+  | { type: "backend_status"; message: string };
 
 function upsertTool(items: Item[], id: string, patch: Partial<TranscriptTool & { running: boolean }>): Item[] {
   const index = items.findIndex((i) => i.kind === "tool" && i.id === id);
@@ -184,7 +188,12 @@ function applyEvent(state: UIState, event: AgentEvent): UIState {
 function reducer(state: UIState, action: Action): UIState {
   switch (action.type) {
     case "connection":
-      return { ...state, connection: action.connection, connectionError: action.error ?? null };
+      return {
+        ...state,
+        connection: action.connection,
+        connectionError: action.error ?? null,
+        backendStatus: action.connection === "connected" ? null : state.backendStatus,
+      };
     case "user_message":
       return {
         ...state,
@@ -199,6 +208,8 @@ function reducer(state: UIState, action: Action): UIState {
       return { ...state, openFile: null };
     case "dismiss_toast":
       return { ...state, toast: null };
+    case "backend_status":
+      return { ...state, backendStatus: action.message };
     case "server": {
       const m = action.message;
       switch (m.type) {
@@ -279,7 +290,11 @@ export function useBackend() {
     window.dragonfish?.onBackendExit((message) =>
       dispatch({ type: "connection", connection: "error", error: message }),
     );
-    window.dragonfish?.onBackendRestarted(() => connect());
+    window.dragonfish?.onBackendRestarted(() => {
+      dispatch({ type: "connection", connection: "starting" });
+      connect();
+    });
+    window.dragonfish?.onBackendStatus((message) => dispatch({ type: "backend_status", message }));
     return () => socket.current?.close();
   }, [connect]);
 
@@ -318,6 +333,17 @@ export function useBackend() {
       }
     },
     reconnect: connect,
+    async saveSettings(settings: AppSettings): Promise<string | null> {
+      const old = socket.current;
+      socket.current = null; // the backend restarts with the new settings
+      const result = await window.dragonfish?.saveSettings(settings, state.server?.session.id ?? null);
+      if (!result?.ok) {
+        socket.current = old;
+        return result?.error ?? "Could not save the settings.";
+      }
+      old?.close();
+      return null;
+    },
   };
 
   // Used by the automated screenshot check (DRAGONFISH_SMOKE) to type a message.

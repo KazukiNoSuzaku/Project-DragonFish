@@ -14,10 +14,13 @@ const path = require("node:path");
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 const SMOKE = process.env.DRAGONFISH_SMOKE; // folder for screenshots in an automated check
 const STATE_FILE = () => path.join(app.getPath("userData"), "state.json");
+// Automated checks use their own app data, so they never change the user's settings.
+if (SMOKE) app.setPath("userData", path.join(SMOKE, "userdata"));
 
 let win = null;
 let backend = null; // { proc, info: Promise<{port, token, workspace}> }
 let lastBackendError = null; // shown to the user if the backend crashed
+let currentWorkspace = null; // the folder the running backend works in
 
 // ------------------------------------------------------------------- settings
 
@@ -35,6 +38,68 @@ function writeState(patch) {
   fs.writeFileSync(STATE_FILE(), JSON.stringify(next, null, 2));
 }
 
+// Model presets shown in Settings. Any other MLX model from Hugging Face can be typed in.
+const MODEL_PRESETS = [
+  {
+    id: "mlx-community/Qwen3.5-9B-4bit",
+    label: "Qwen3.5 9B",
+    size: "6 GB",
+    note: "Best results. Recommended for 16 GB Macs.",
+  },
+  {
+    id: "mlx-community/Qwen3.5-4B-MLX-4bit",
+    label: "Qwen3.5 4B",
+    size: "3 GB",
+    note: "Lighter and faster. For 8 GB Macs.",
+  },
+];
+const DEFAULT_SETTINGS = { model: MODEL_PRESETS[0].id, effort: "high", mode: "ask" };
+const EFFORTS = ["low", "medium", "high"];
+const MODES = ["ask", "auto-edit", "yolo"];
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+function dataDir() {
+  return process.env.DRAGONFISH_HOME || path.join(os.homedir(), ".dragonfish");
+}
+
+function isDownloaded(modelId) {
+  const dir = path.join(dataDir(), "models", modelId.split("/").pop());
+  try {
+    return (
+      fs.existsSync(path.join(dir, "config.json")) &&
+      fs.readdirSync(dir).some((f) => f.endsWith(".safetensors"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function currentSettings() {
+  const saved = readState().settings || {};
+  return {
+    model: MODEL_ID.test(saved.model || "") ? saved.model : DEFAULT_SETTINGS.model,
+    effort: EFFORTS.includes(saved.effort) ? saved.effort : DEFAULT_SETTINGS.effort,
+    mode: MODES.includes(saved.mode) ? saved.mode : DEFAULT_SETTINGS.mode,
+  };
+}
+
+function validateSettings(next) {
+  if (!next || typeof next !== "object") return "Invalid settings.";
+  if (!MODEL_ID.test(next.model || "")) {
+    return "The model must be a Hugging Face id like mlx-community/Qwen3.5-9B-4bit.";
+  }
+  if (!EFFORTS.includes(next.effort)) return "Unknown effort level.";
+  if (!MODES.includes(next.mode)) return "Unknown permission mode.";
+  return null;
+}
+
+function settingsArgs() {
+  // DRAGONFISH_ARGS overrides everything (used for testing, e.g. "--demo").
+  if (process.env.DRAGONFISH_ARGS) return process.env.DRAGONFISH_ARGS.split(" ").filter(Boolean);
+  const s = currentSettings();
+  return ["--local", "--local-model", s.model, "--effort", s.effort, "--mode", s.mode];
+}
+
 // -------------------------------------------------------------------- backend
 
 function findDragonfish() {
@@ -43,12 +108,13 @@ function findDragonfish() {
   return fs.existsSync(local) ? local : "dragonfish";
 }
 
-function startBackend(workspace) {
+function startBackend(workspace, resume) {
   stopBackend();
   lastBackendError = null;
+  currentWorkspace = workspace;
   const token = crypto.randomBytes(32).toString("base64url");
-  const extra = (process.env.DRAGONFISH_ARGS || "--local").split(" ").filter(Boolean);
-  const args = ["serve", ...extra, "--workspace", workspace];
+  const args = ["serve", ...settingsArgs(), "--workspace", workspace];
+  if (resume) args.push("--resume", resume);
   // Apps launched from Finder get a minimal PATH; add the usual tool locations.
   const PATH = [
     path.join(os.homedir(), ".local", "bin"),
@@ -70,17 +136,27 @@ function startBackend(workspace) {
     let buffer = "";
     proc.stdout.on("data", (chunk) => {
       buffer += chunk.toString();
-      for (const line of buffer.split("\n")) {
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
         try {
           const msg = JSON.parse(line);
           if (msg.ready) resolve({ port: msg.port, token, workspace });
+          if (msg.status) win?.webContents.send("backend:status", String(msg.status));
         } catch {
           /* not the ready line */
         }
       }
     });
     proc.on("error", (err) =>
-      reject(new Error(`Could not start "dragonfish": ${err.message}. Is it installed?`)),
+      reject(
+        new Error(
+          `Could not start the "dragonfish" command (${err.message}).\n\n` +
+            "The app runs the DragonFish command-line tool, so install that first. In the " +
+            'Project-DragonFish folder, run:\n\n  uv tool install --editable ".[local]"\n\n' +
+            "then click Try again.",
+        ),
+      ),
     );
     proc.on("exit", (code) => {
       const message = `The DragonFish backend stopped (exit code ${code}).\n${stderr.trim()}`;
@@ -153,7 +229,24 @@ function createWindow() {
 
 function buildMenu() {
   const template = [
-    { role: "appMenu" },
+    {
+      label: app.name,
+      submenu: [
+        { role: "about" },
+        { type: "separator" },
+        {
+          label: "Settings…",
+          accelerator: "CmdOrCtrl+,",
+          click: () => win?.webContents.send("settings:open"),
+        },
+        { type: "separator" },
+        { role: "hide" },
+        { role: "hideOthers" },
+        { role: "unhide" },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
     {
       label: "File",
       submenu: [
@@ -192,6 +285,25 @@ async function runSmoke() {
   await win.webContents.executeJavaScript(`window.__dragonfishSend?.(${JSON.stringify(prompt)})`);
   await wait(Number(process.env.DRAGONFISH_SMOKE_WAIT || 9000));
   await shot("2-after-message.png");
+  if (process.env.DRAGONFISH_SMOKE_SETTINGS) {
+    // Open Settings, turn thinking off, save, and check the conversation survives the restart.
+    const js = (code) => win.webContents.executeJavaScript(code);
+    win.webContents.send("settings:open");
+    await wait(1500);
+    await shot("3-settings.png");
+    await js(`[...document.querySelectorAll(".segmented button")].find(b => b.textContent === "Thinking off")?.click()`);
+    await wait(300);
+    await js(`[...document.querySelectorAll(".modal-foot button")].find(b => b.textContent.includes("Save"))?.click()`);
+    await wait(1500);
+    await shot("4-restarting.png");
+    for (let i = 0; i < 120; i++) {
+      if (await js("window.__dragonfishReady === true")) break;
+      await wait(500);
+    }
+    await wait(1500);
+    await shot("5-after-restart.png");
+    fs.writeFileSync(path.join(SMOKE, "state.json"), fs.readFileSync(STATE_FILE()));
+  }
   app.quit();
 }
 
@@ -209,9 +321,30 @@ ipcMain.handle("workspace:choose", async () => {
   const info = await chooseWorkspace();
   return info ? { ok: true } : { ok: false };
 });
+ipcMain.handle("settings:get", () => ({
+  settings: currentSettings(),
+  defaults: DEFAULT_SETTINGS,
+  presets: MODEL_PRESETS.map((p) => ({ ...p, downloaded: isDownloaded(p.id) })),
+  modelsDir: path.join(dataDir(), "models"),
+  overridden: Boolean(process.env.DRAGONFISH_ARGS),
+}));
+ipcMain.handle("settings:downloaded", (_event, modelId) =>
+  MODEL_ID.test(String(modelId)) ? isDownloaded(String(modelId)) : false,
+);
+ipcMain.handle("settings:set", (_event, next, sessionId) => {
+  const error = validateSettings(next);
+  if (error) return { ok: false, error };
+  writeState({ settings: { model: next.model, effort: next.effort, mode: next.mode } });
+  const workspace = currentWorkspace || readState().workspace;
+  if (workspace && fs.existsSync(workspace)) {
+    const resume = typeof sessionId === "string" && /^[\w-]+$/.test(sessionId) ? sessionId : null;
+    startBackend(workspace, resume);
+    win?.webContents.send("backend:restarted");
+  }
+  return { ok: true };
+});
 ipcMain.handle("backend:restart", async () => {
-  const { workspace } = readState();
-  startBackend(workspace || os.homedir());
+  startBackend(currentWorkspace || readState().workspace || os.homedir());
   return { ok: true };
 });
 

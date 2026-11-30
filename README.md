@@ -165,10 +165,36 @@ Use `yolo` only in a throwaway folder.
 ## Desktop app
 
 DragonFish also has a desktop app: a chat window with tool cards, diffs, approval buttons,
-your saved conversations, a file browser with a code viewer, and a memory editor. It runs the
-same agent as the terminal version.
+your saved conversations, a file browser with a code viewer, a memory editor and a settings
+page. It runs the same agent as the terminal version.
 
-**Extra requirement:** [Node.js](https://nodejs.org) 22.12 or newer (`node --version` to check).
+The app runs the `dragonfish` command in the background, so **do the Setup steps above
+first** (install `dragonfish` and download the model).
+
+### Option A: build the installer (`.dmg`)
+
+Needs [Node.js](https://nodejs.org) 22.12 or newer (`node --version` to check).
+
+```bash
+cd desktop
+npm install
+npm run dist
+```
+
+This creates `desktop/release/DragonFish-0.1.0-arm64.dmg` (about 120 MB; Apple Silicon only).
+Open it and drag **DragonFish** into **Applications**.
+
+The app is not signed with an Apple Developer ID, so the first time you open it macOS blocks
+it. Either:
+
+- right-click DragonFish in Applications, choose **Open**, then **Open** again (on macOS 15+
+  you may need **System Settings → Privacy & Security → Open Anyway**), or
+- run `xattr -dr com.apple.quarantine /Applications/DragonFish.app` once.
+
+This is only needed for a `.dmg` that was downloaded or copied from another Mac. One you build
+yourself opens normally.
+
+### Option B: run it from the source folder
 
 ```bash
 cd desktop
@@ -177,17 +203,24 @@ npm run build        # first time, and after you change the app's code
 npm start
 ```
 
-When the window opens, choose a project folder. The app starts DragonFish in the background
-(it loads the local model, which takes a few seconds) and connects to it.
+For app development, `npm run dev` starts it with live reload.
 
-- The app uses the `dragonfish` command you installed in step 3, so install that first.
+### Using the app
+
+- When the window opens, choose a project folder. The app starts DragonFish in the background
+  (it loads the model, which takes a few seconds) and connects to it.
 - **File → Open Folder…** (⌘O) switches to another project.
+- **Settings** (⌘, or the ⚙ button, or click the model name in the status bar):
+  - **Model**: Qwen3.5 9B (default), Qwen3.5 4B, or any other MLX model from Hugging Face.
+    A model you haven't used before is downloaded when you save (the loading screen shows
+    the progress).
+  - **Reasoning**: thinking on (best results) or off (faster).
+  - **Default permission mode**: ask, auto-edit or yolo.
+
+  Saving restarts the agent with the new settings, and your conversation stays open.
 - Approval cards accept keyboard shortcuts: **Y** allow, **A** always allow, **N** deny.
 - In the message box, `/compact` summarizes the conversation, `/new` starts a new chat and
   `/init` writes a `DRAGONFISH.md` for the project.
-
-For app development, `npm run dev` starts it with live reload. A downloadable `.dmg` is not
-available yet.
 
 ---
 
@@ -240,6 +273,8 @@ dragonfish/
   providers/  model back ends: local_mlx.py (Qwen via MLX), qwen_format.py (prompt + parsing)
   tools/      file tools (fs.py) and the shell tool (shell.py)
   cli/        the terminal interface: banner, rendering, prompt, slash commands
+  server/     `dragonfish serve`: the WebSocket backend for the desktop app
+desktop/      the desktop app (Electron + React + TypeScript)
 ```
 
 ---
@@ -266,6 +301,9 @@ dragonfish/
 | The download stopped partway | Run `dragonfish --local` again; it resumes. |
 | `The conversation is too long for the local model` | Type `/clear` to start a fresh conversation. |
 | It is slow, or the Mac feels sluggish | Use `--effort medium` or the 4B model, and close other heavy apps. |
+| The app says it could not start the `dragonfish` command | Install it (Setup step 3), then click **Try again**. |
+| The app shows an error after you changed the model | Open **Settings…** from the error screen and pick a model that works. |
+| macOS says the app "can't be opened" or "is damaged" | See "Option A" under Desktop app: right-click → Open, or remove the quarantine flag. |
 | The pixel banner looks garbled | Use a terminal with true-color support: iTerm2, Ghostty, or the VS Code terminal. |
 
 ---
@@ -275,6 +313,7 @@ dragonfish/
 ```bash
 uv tool uninstall dragonfish
 rm -rf ~/.dragonfish          # removes downloaded models, history and settings
+rm -rf /Applications/DragonFish.app "$HOME/Library/Application Support/DragonFish"  # the desktop app
 ```
 
 ---

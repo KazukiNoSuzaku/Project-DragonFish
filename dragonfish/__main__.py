@@ -56,7 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def build_agent(settings: Settings, demo: bool) -> Agent:
+def build_agent(settings: Settings, demo: bool, interactive: bool = True) -> Agent:
     from dragonfish.tools import default_tools
 
     registry = Registry(default_tools())
@@ -67,7 +67,7 @@ def build_agent(settings: Settings, demo: bool) -> Agent:
         provider = DemoProvider()
         registry = Registry([LOOK_AROUND])
     elif settings.provider == "local":
-        provider = _start_local(settings)
+        provider = _start_local(settings, interactive)
     else:
         from dragonfish.providers.anthropic_provider import AnthropicProvider
 
@@ -81,7 +81,13 @@ def build_agent(settings: Settings, demo: bool) -> Agent:
     )
 
 
-def _start_local(settings: Settings) -> Provider:
+def _start_local(settings: Settings, interactive: bool = True) -> Provider:
+    """Load the local model, downloading it first if needed.
+
+    Interactive (the CLI) asks before downloading. Non-interactive (`dragonfish serve`, started
+    by the desktop app, where the user picked the model in Settings) downloads straight away
+    and reports progress as JSON status lines on stdout.
+    """
     from rich.console import Console
 
     from dragonfish.providers import local_mlx
@@ -92,6 +98,9 @@ def _start_local(settings: Settings) -> Provider:
             "Local models need the MLX extra (Apple Silicon only). Install it with: "
             "uv sync --extra local"
         )
+    if not local_mlx.is_downloaded(settings) and not interactive:
+        _status(f"Downloading {settings.local_model} (first use only; this can take a while)…")
+        local_mlx.download_model(settings)
     if not local_mlx.is_downloaded(settings):
         target = local_mlx.model_dir(settings)
         console.print(
@@ -101,8 +110,18 @@ def _start_local(settings: Settings) -> Provider:
         if console.input("Download it now? [Y/n] ").strip().lower() not in ("", "y", "yes"):
             raise ProviderError("Local model not downloaded.")
         local_mlx.download_model(settings)
+    if not interactive:
+        _status(f"Loading {settings.display_model} into memory…")
+        return local_mlx.LocalMLXProvider(settings)
     with console.status(f"Loading {settings.display_model} into memory…", spinner="dots"):
         return local_mlx.LocalMLXProvider(settings)
+
+
+def _status(message: str) -> None:
+    """A progress line for the desktop app, which reads the backend's stdout."""
+    import json
+
+    print(json.dumps({"status": message}), flush=True)
 
 
 def run_headless(agent: Agent, prompt: str) -> int:
@@ -125,14 +144,17 @@ def serve_main(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
     settings = load_settings(args)
     try:
-        agent = build_agent(settings, args.demo)
+        agent = build_agent(settings, args.demo, interactive=False)
     except ProviderError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # e.g. the download failed: say why instead of a traceback
+        print(f"error: could not start the model: {exc}", file=sys.stderr)
         return 2
     from dragonfish.server.app import serve
 
     tools = [agent.registry.get(name) for name in agent.registry.names()]
-    serve(settings, agent.provider, args.port, [t for t in tools if t is not None])
+    serve(settings, agent.provider, args.port, [t for t in tools if t is not None], args.resume)
     return 0
 
 

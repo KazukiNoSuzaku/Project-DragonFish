@@ -179,5 +179,5 @@ Memory comes first (M1–M3) because the desktop app's sidebar and memory page a
 | M3 Summarization + `/compact` | Done |
 | M4 `dragonfish serve` + protocol | Done |
 | M5 Electron shell + chat, approvals, sessions | Done |
-| M6 Files panel (Monaco viewer), memory editor, mode switch | Done (model/effort settings page not yet) |
-| M7 Packaged `.dmg` | Not started |
+| M6 Files panel (Monaco viewer), memory editor, mode switch, settings page (model, reasoning, default mode) | Done |
+| M7 Packaged `.dmg` (arm64, ad-hoc signed, app icon) | Done: launches from the mounted `.dmg` with a Finder-style PATH |

@@ -3,6 +3,7 @@ import { Chat } from "./components/Chat";
 import { Composer } from "./components/Composer";
 import { Logo } from "./components/Logo";
 import { RightPanel } from "./components/RightPanel";
+import { Settings } from "./components/Settings";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { useBackend } from "./useBackend";
@@ -14,6 +15,15 @@ export function App() {
   const [draft, setDraft] = useState("");
   const [panelOpen, setPanelOpen] = useState(true);
   const [tab, setTab] = useState<"files" | "memory">("files");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    window.dragonfish?.onOpenSettings(() => setSettingsOpen(true));
+  }, []);
+
+  const settings = settingsOpen && (
+    <Settings busy={state.busy} onClose={() => setSettingsOpen(false)} onSave={actions.saveSettings} />
+  );
 
   // Refresh the file tree after the agent changes files.
   const seenResults = useRef(0);
@@ -61,14 +71,16 @@ export function App() {
             <pre className="splash-error">{state.connectionError}</pre>
             <div className="splash-actions">
               <button className="btn primary" onClick={actions.reconnect}>Try again</button>
+              <button className="btn" onClick={() => setSettingsOpen(true)}>Settings…</button>
               <button className="btn" onClick={actions.chooseWorkspace}>Open another folder…</button>
             </div>
           </>
         ) : (
           <p className="splash-loading">
-            <span className="spinner" /> Loading the model and starting the agent…
+            <span className="spinner" /> {state.backendStatus ?? "Starting the agent…"}
           </p>
         )}
+        {settings}
       </div>
     );
   }
@@ -85,6 +97,7 @@ export function App() {
         onResume={actions.resume}
         onDelete={actions.deleteSession}
         onChooseWorkspace={actions.chooseWorkspace}
+        onSettings={() => setSettingsOpen(true)}
       />
       <main className="main">
         <header className="main-head drag">
@@ -139,7 +152,9 @@ export function App() {
         panelOpen={panelOpen}
         onMode={actions.setMode}
         onTogglePanel={() => setPanelOpen(!panelOpen)}
+        onSettings={() => setSettingsOpen(true)}
       />
+      {settings}
       {state.toast && (
         <div className="toast" onClick={actions.dismissToast}>
           {state.toast}

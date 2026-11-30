@@ -10,6 +10,7 @@ interface Props {
   panelOpen: boolean;
   onMode: (mode: Mode) => void;
   onTogglePanel: () => void;
+  onSettings: () => void;
 }
 
 function k(n: number): string {
@@ -21,9 +22,9 @@ export function StatusBar(p: Props) {
   const pct = p.contextLimit ? Math.min(100, (p.contextTokens / p.contextLimit) * 100) : 0;
   return (
     <footer className="status-bar">
-      <span className="status-item model">
+      <button className="status-item model" onClick={p.onSettings} title="Change model (⌘,)">
         <span className="pulse" /> {p.model}
-      </span>
+      </button>
       <label className="status-item">
         mode
         <select value={p.mode} onChange={(e) => p.onMode(e.target.value as Mode)}>

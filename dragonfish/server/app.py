@@ -52,7 +52,13 @@ def allowed_origin(origin: str | None) -> bool:
 class Backend:
     """Owns the model (loaded once), the session store, and the current agent."""
 
-    def __init__(self, settings: Settings, provider: Provider, tools: list[Tool] | None = None):
+    def __init__(
+        self,
+        settings: Settings,
+        provider: Provider,
+        tools: list[Tool] | None = None,
+        resume: str | None = None,
+    ):
         self.settings = settings
         self.provider = provider
         self.tools = tools if tools is not None else default_tools()
@@ -60,6 +66,9 @@ class Backend:
         self.gate = PermissionGate(settings.permission_mode)
         self.agent = self._make_agent()
         self.binding = SessionBinding(self.store, self.agent)
+        if resume:  # e.g. the app restarted the backend after a settings change
+            with contextlib.suppress(KeyError):
+                self.binding.resume(resume)
         self.send: Send = lambda message: None  # replaced when a client connects
         self._running = False  # true from a task's start until its TurnFinished
         self._cancel = threading.Event()
@@ -365,14 +374,18 @@ def free_port() -> int:
 
 
 def serve(
-    settings: Settings, provider: Provider, port: int = 0, tools: list[Tool] | None = None
+    settings: Settings,
+    provider: Provider,
+    port: int = 0,
+    tools: list[Tool] | None = None,
+    resume: str | None = None,
 ) -> None:
     """Run the backend. Prints one JSON line with the port once it is ready (for the app)."""
     import uvicorn
 
     token = os.environ.get("DRAGONFISH_SERVER_TOKEN") or secrets.token_urlsafe(32)
     port = port or free_port()
-    backend = Backend(settings, provider, tools)
+    backend = Backend(settings, provider, tools, resume)
     ready: dict[str, Any] = {"ready": True, "port": port}
     if "DRAGONFISH_SERVER_TOKEN" not in os.environ:
         ready["token"] = token  # only print the token if the caller did not supply it

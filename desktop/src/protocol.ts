@@ -122,6 +122,28 @@ export interface BackendInfo {
   error?: string;
 }
 
+export interface AppSettings {
+  model: string;
+  effort: "low" | "medium" | "high";
+  mode: Mode;
+}
+
+export interface ModelPreset {
+  id: string;
+  label: string;
+  size: string;
+  note: string;
+  downloaded: boolean;
+}
+
+export interface SettingsInfo {
+  settings: AppSettings;
+  defaults: AppSettings;
+  presets: ModelPreset[];
+  modelsDir: string;
+  overridden: boolean;
+}
+
 declare global {
   interface Window {
     dragonfish?: {
@@ -130,6 +152,11 @@ declare global {
       restartBackend: () => Promise<{ ok: boolean }>;
       onBackendExit: (callback: (message: string) => void) => void;
       onBackendRestarted: (callback: () => void) => void;
+      onBackendStatus: (callback: (message: string) => void) => void;
+      getSettings: () => Promise<SettingsInfo>;
+      isDownloaded: (modelId: string) => Promise<boolean>;
+      saveSettings: (settings: AppSettings, sessionId: string | null) => Promise<{ ok: boolean; error?: string }>;
+      onOpenSettings: (callback: () => void) => void;
     };
     __dragonfishSend?: (text: string) => void;
     __dragonfishReady?: boolean;
