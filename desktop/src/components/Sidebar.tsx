@@ -10,7 +10,8 @@ function ago(iso: string): string {
 }
 
 function folderName(path: string): string {
-  return path.split("/").filter(Boolean).pop() ?? path;
+  // The workspace is a native absolute path: "/" on macOS, "\" on Windows.
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
 interface Props {

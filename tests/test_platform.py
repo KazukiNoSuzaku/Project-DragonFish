@@ -56,7 +56,10 @@ def test_python_installed_from_the_store_is_real(monkeypatch):
     ("given", "expected"),
     [("/c/Users/me/x.py", "C:/Users/me/x.py"), ("/d", "D:/"), ("src/a.py", "src/a.py")],
 )
-def test_git_bash_paths_become_native(given, expected):
+def test_git_bash_paths_become_native(given, expected, monkeypatch):
+    # Pretend every drive exists, so the test does not depend on this PC's drives (often
+    # only C:). Missing drives are covered by the test below.
+    monkeypatch.setattr(detect, "_drive_exists", lambda drive: True)
     assert to_native_path(given) == expected
 
 
