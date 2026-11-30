@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from "react";
 import type { AppSettings, Appearance, Mode, SettingsInfo } from "../protocol";
+import { isAppearance, savedAppearance, setAppearance, THEMES } from "../theme";
+import { Logo } from "./Logo";
 
 const EFFORTS: { value: AppSettings["effort"]; label: string; note: string }[] = [
   { value: "high", label: "Thinking on", note: "Reasons step by step before acting. Best results; slower." },
@@ -13,12 +15,6 @@ const MODES: { value: Mode; label: string; note: string }[] = [
   { value: "ask", label: "Ask", note: "Asks before changing files or running commands." },
   { value: "auto-edit", label: "Auto-edit", note: "Changes files freely; asks before running commands." },
   { value: "yolo", label: "Yolo", note: "Never asks. Use only in a throwaway folder." },
-];
-
-const APPEARANCES: { value: Appearance; label: string; note: string }[] = [
-  { value: "system", label: "System", note: "Follows macOS: Sumi Ink in light mode, Pearl Glow in dark mode." },
-  { value: "light", label: "Sumi Ink", note: "Always light: ink on washi paper with a seal-red accent." },
-  { value: "dark", label: "Pearl Glow", note: "Always dark: pearl and gold on black." },
 ];
 
 const CUSTOM = "custom";
@@ -37,13 +33,13 @@ export function Settings({ busy, onClose, onSave }: Props) {
   const [customDownloaded, setCustomDownloaded] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [appearance, setAppearance] = useState<Appearance>("system");
+  const [appearance, setAppearanceState] = useState<Appearance>(savedAppearance());
 
   useEffect(() => {
     window.dragonfish?.getSettings().then((result) => {
       setInfo(result);
       setDraft(result.settings);
-      setAppearance(result.appearance ?? "system");
+      if (isAppearance(result.appearance)) setAppearanceState(result.appearance);
       const preset = result.presets.some((p) => p.id === result.settings.model);
       setChoice(preset ? result.settings.model : CUSTOM);
       if (!preset) setCustomId(result.settings.model);
@@ -104,22 +100,39 @@ export function Settings({ busy, onClose, onSave }: Props) {
         )}
 
         <section>
-          <h3>Appearance</h3>
-          <div className="segmented">
-            {APPEARANCES.map((a) => (
+          <h3>Theme</h3>
+          <div className="theme-grid">
+            {THEMES.map((t) => (
               <button
-                key={a.value}
-                className={appearance === a.value ? "on" : ""}
+                key={t.id}
+                className={`theme-card ${t.id === "system" ? "system" : ""} ${appearance === t.id ? "selected" : ""}`}
+                data-theme={t.id === "system" ? undefined : t.id}
+                aria-pressed={appearance === t.id}
                 onClick={() => {
-                  setAppearance(a.value);
-                  window.dragonfish?.setAppearance(a.value); // applies now, no restart
+                  setAppearanceState(t.id);
+                  setAppearance(t.id); // applies now, no restart
                 }}
               >
-                {a.label}
+                {t.id === "system" ? (
+                  <span className="theme-card-art">
+                    <span className="theme-half" data-theme="sumi"><Logo size={34} /></span>
+                    <span className="theme-half" data-theme="pearl"><Logo size={34} /></span>
+                  </span>
+                ) : (
+                  <span className="theme-card-art">
+                    <Logo size={34} />
+                    <span className="swatches" aria-hidden="true">
+                      <span style={{ background: "var(--accent)" }} />
+                      <span style={{ background: "var(--text)" }} />
+                      <span style={{ background: "var(--muted)" }} />
+                    </span>
+                  </span>
+                )}
+                <span className="theme-card-name">{t.label}</span>
+                <span className="theme-card-note">{t.note}</span>
               </button>
             ))}
           </div>
-          <p className="settings-help">{APPEARANCES.find((a) => a.value === appearance)?.note}</p>
         </section>
 
         <section>

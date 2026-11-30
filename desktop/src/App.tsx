@@ -6,12 +6,14 @@ import { RightPanel } from "./components/RightPanel";
 import { Settings } from "./components/Settings";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
+import { useThemeSync } from "./theme";
 import { useBackend } from "./useBackend";
 
 const FILE_CHANGING_TOOLS = new Set(["write_file", "edit_file", "bash"]);
 
 export function App() {
   const { state, actions } = useBackend();
+  useThemeSync();
   const [draft, setDraft] = useState("");
   const [panelOpen, setPanelOpen] = useState(true);
   const [tab, setTab] = useState<"files" | "memory">("files");
@@ -57,7 +59,7 @@ export function App() {
   if (state.connection !== "connected" || !state.server) {
     return (
       <div className="splash drag">
-        <Logo size={160} />
+        <Logo size={160} swimming={state.connection === "starting" || state.connection === "connecting"} />
         <div className="splash-title">DragonFish</div>
         {state.connection === "no-workspace" ? (
           <>
@@ -77,7 +79,7 @@ export function App() {
           </>
         ) : (
           <p className="splash-loading">
-            <span className="spinner" /> {state.backendStatus ?? "Starting the agent…"}
+            {state.backendStatus ?? "Starting the agent…"}
           </p>
         )}
         {settings}

@@ -55,22 +55,40 @@ const MODEL_PRESETS = [
 ];
 const DEFAULT_SETTINGS = { model: MODEL_PRESETS[0].id, effort: "high", mode: "ask" };
 const EFFORTS = ["low", "medium", "high"];
-const APPEARANCES = ["system", "light", "dark"]; // light = Sumi Ink, dark = Pearl Glow
-const WINDOW_BACKGROUND = { light: "#ebe4d8", dark: "#070707" };
+// Themes: "system" follows macOS (Sumi Ink when light, Pearl Glow when dark); Sumi Ink is
+// the only light theme. The page applies the colours; here we set the window background and
+// the native light/dark look (scrollbars, menus) to match.
+const THEME_BACKGROUND = {
+  sumi: "#ebe4d8",
+  pearl: "#070707",
+  crimson: "#0b0a0c",
+  silver: "#0a0b0d",
+  storm: "#0e0c0c",
+  abyss: "#060d1a",
+};
+const APPEARANCES = ["system", ...Object.keys(THEME_BACKGROUND)];
+const OLD_APPEARANCES = { light: "sumi", dark: "pearl" }; // before the theme list
 
 function currentAppearance() {
   const saved = readState().appearance;
-  return APPEARANCES.includes(saved) ? saved : "system";
+  const value = OLD_APPEARANCES[saved] || saved;
+  return APPEARANCES.includes(value) ? value : "system";
 }
 
-// The page's CSS follows prefers-color-scheme, which follows nativeTheme.themeSource.
+function themeSource(appearance) {
+  if (appearance === "system") return "system";
+  return appearance === "sumi" ? "light" : "dark";
+}
+
 function applyAppearance(appearance) {
-  nativeTheme.themeSource = appearance;
+  nativeTheme.themeSource = themeSource(appearance);
   win?.setBackgroundColor(windowBackground());
 }
 
 function windowBackground() {
-  return nativeTheme.shouldUseDarkColors ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light;
+  const appearance = currentAppearance();
+  if (appearance !== "system") return THEME_BACKGROUND[appearance];
+  return nativeTheme.shouldUseDarkColors ? THEME_BACKGROUND.pearl : THEME_BACKGROUND.sumi;
 }
 const MODES = ["ask", "auto-edit", "yolo"];
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -373,7 +391,7 @@ ipcMain.handle("backend:restart", async () => {
 });
 
 app.whenReady().then(() => {
-  nativeTheme.themeSource = currentAppearance();
+  nativeTheme.themeSource = themeSource(currentAppearance());
   nativeTheme.on("updated", () => win?.setBackgroundColor(windowBackground()));
   buildMenu();
   const workspace = process.env.DRAGONFISH_WORKSPACE || readState().workspace;

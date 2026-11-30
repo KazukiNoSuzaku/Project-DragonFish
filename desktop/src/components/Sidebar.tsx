@@ -30,7 +30,7 @@ export function Sidebar(props: Props) {
   return (
     <aside className="sidebar">
       <div className="brand drag">
-        <Logo size={44} decor={false} />
+        <Logo size={44} decor={false} swimming={busy} />
         <div>
           <div className="brand-name">DragonFish</div>
           <div className="brand-sub">coding agent</div>

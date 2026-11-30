@@ -1,9 +1,16 @@
-/* DragonFish desktop. Two themes that follow macOS (or the Appearance setting):
-   dark = Pearl Glow (pearl and gold on black), light = Sumi Ink (ink on washi paper).
-   Every colour below is a role; components use only these variables. */
+/* DragonFish desktop themes. Each [data-theme] block sets every colour role; components use
+   only these variables. The app sets data-theme on <html> (System = Sumi Ink in light mode,
+   Pearl Glow in dark mode), and Settings' preview cards set it on themselves. Generated from
+   one table, so every theme defines every variable. */
 
 :root {
-  /* Pearl Glow (dark) */
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+}
+
+:root,
+[data-theme="pearl"] {
+  /* Pearl Glow */
   --bg: #070707;
   --panel: #100f0e;
   --panel-2: #161512;
@@ -41,68 +48,301 @@
   --shadow: rgba(0, 0, 0, 0.5);
   --display-font: "Cormorant Garamond", Georgia, serif;
   --display-weight: 700;
-  /* the emblem */
   --emblem-body: #f3eee6;
+  --emblem-body-stroke: none;
   --emblem-fin: #e9dcc4;
   --emblem-fin-opacity: 0.75;
   --emblem-line: #d8b26a;
   --emblem-eye: #d8b26a;
   --emblem-glow: inline;
   --emblem-enso: none;
-  --mono: "SF Mono", ui-monospace, Menlo, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --emblem-moon: none;
+  --emblem-star: none;
+  --emblem-clouds: none;
+  --emblem-rays: none;
+  --emblem-bubbles: inline;
+  --emblem-bubble: #a8a093;
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    /* Sumi Ink (light) */
-    --bg: #ebe4d8;
-    --panel: #e3dacb;
-    --panel-2: #ddd3c2;
-    --raise: #f5f0e7;
-    --inset: #f3ede3;
-    --border: #c9bca8;
-    --text: #171412;
-    --text-soft: #2a2520;
-    --muted: #5c534a;
-    --faint: #6e655b;
-    --accent: #a11d26;
-    --accent-hover: #86141c;
-    --accent-text: #a11d26;
-    --accent-line: #a11d26;
-    --accent-soft: rgba(161, 29, 38, 0.12);
-    --on-accent: #ffffff;
-    --highlight: #a11d26;
-    --attention: #9a4512;
-    --attention-soft: rgba(154, 69, 18, 0.08);
-    --on-attention: #ffffff;
-    --danger: #a11d26;
-    --danger-text: #8a1b1b;
-    --danger-soft: #f1d6d2;
-    --danger-line: #d9a29c;
-    --ok: #2f6b35;
-    --add-bg: #d3e2c6;
-    --add-text: #244f22;
-    --del-bg: #efd0cc;
-    --del-text: #7f1b1b;
-    --code-bg: #e0d6c5;
-    --scrollbar: #c9bca8;
-    --status-bg: #e3dacb;
-    --kbd-bg: rgba(0, 0, 0, 0.08);
-    --backdrop: rgba(23, 20, 18, 0.4);
-    --shadow: rgba(60, 40, 20, 0.18);
-    --display-font: "Zen Antique", "Hiragino Mincho ProN", serif;
-    --display-weight: 400;
-    --emblem-body: #171412;
-    --emblem-fin: #171412;
-    --emblem-fin-opacity: 0.82;
-    --emblem-line: #5c534a;
-    --emblem-eye: #a11d26;
-    --emblem-glow: none;
-    --emblem-enso: inline;
-    color-scheme: light;
-  }
+[data-theme="sumi"] {
+  /* Sumi Ink */
+  --bg: #ebe4d8;
+  --panel: #e3dacb;
+  --panel-2: #ddd3c2;
+  --raise: #f5f0e7;
+  --inset: #f3ede3;
+  --border: #c9bca8;
+  --text: #171412;
+  --text-soft: #2a2520;
+  --muted: #5c534a;
+  --faint: #6e655b;
+  --accent: #a11d26;
+  --accent-hover: #86141c;
+  --accent-text: #a11d26;
+  --accent-line: #a11d26;
+  --accent-soft: rgba(161, 29, 38, 0.12);
+  --on-accent: #ffffff;
+  --highlight: #a11d26;
+  --attention: #9a4512;
+  --attention-soft: rgba(154, 69, 18, 0.08);
+  --on-attention: #ffffff;
+  --danger: #a11d26;
+  --danger-text: #8a1b1b;
+  --danger-soft: #f1d6d2;
+  --danger-line: #d9a29c;
+  --ok: #2f6b35;
+  --add-bg: #d3e2c6;
+  --add-text: #244f22;
+  --del-bg: #efd0cc;
+  --del-text: #7f1b1b;
+  --code-bg: #e0d6c5;
+  --scrollbar: #c9bca8;
+  --status-bg: #e3dacb;
+  --kbd-bg: rgba(0, 0, 0, 0.08);
+  --backdrop: rgba(23, 20, 18, 0.4);
+  --shadow: rgba(60, 40, 20, 0.18);
+  --display-font: "Zen Antique", "Hiragino Mincho ProN", serif;
+  --display-weight: 400;
+  --emblem-body: #171412;
+  --emblem-body-stroke: none;
+  --emblem-fin: #171412;
+  --emblem-fin-opacity: 0.82;
+  --emblem-line: #5c534a;
+  --emblem-eye: #a11d26;
+  --emblem-glow: none;
+  --emblem-enso: inline;
+  --emblem-moon: none;
+  --emblem-star: none;
+  --emblem-clouds: none;
+  --emblem-rays: none;
+  --emblem-bubbles: none;
+  --emblem-bubble: #5c534a;
+  color-scheme: light;
+}
+
+[data-theme="crimson"] {
+  /* Crimson Moon */
+  --bg: #0b0a0c;
+  --panel: #141216;
+  --panel-2: #19161a;
+  --raise: #1f1b20;
+  --inset: #0f0d10;
+  --border: #2e272b;
+  --text: #efe8e2;
+  --text-soft: #d6ccc6;
+  --muted: #a89d98;
+  --faint: #8a807b;
+  --accent: #d23a3f;
+  --accent-hover: #e0555a;
+  --accent-text: #ef6a6e;
+  --accent-line: #7a2226;
+  --accent-soft: rgba(210, 58, 63, 0.16);
+  --on-accent: #ffffff;
+  --highlight: #ef6a6e;
+  --attention: #f2a65a;
+  --attention-soft: rgba(242, 166, 90, 0.08);
+  --on-attention: #1a1006;
+  --danger: #e57368;
+  --danger-text: #f2aaa3;
+  --danger-soft: #2b1715;
+  --danger-line: #5c2a25;
+  --ok: #8fd19e;
+  --add-bg: #13261a;
+  --add-text: #a6e3b0;
+  --del-bg: #2c1214;
+  --del-text: #f3a3a5;
+  --code-bg: #1d191c;
+  --scrollbar: #2e272b;
+  --status-bg: #0e0c0f;
+  --kbd-bg: rgba(255, 255, 255, 0.1);
+  --backdrop: rgba(0, 0, 0, 0.66);
+  --shadow: rgba(0, 0, 0, 0.5);
+  --display-font: "Cinzel", Georgia, serif;
+  --display-weight: 700;
+  --emblem-body: #efe8e2;
+  --emblem-body-stroke: none;
+  --emblem-fin: #d23a3f;
+  --emblem-fin-opacity: 1;
+  --emblem-line: #d23a3f;
+  --emblem-eye: #d23a3f;
+  --emblem-glow: none;
+  --emblem-enso: none;
+  --emblem-moon: inline;
+  --emblem-star: none;
+  --emblem-clouds: none;
+  --emblem-rays: none;
+  --emblem-bubbles: none;
+  --emblem-bubble: #a8a093;
+  color-scheme: dark;
+}
+
+[data-theme="silver"] {
+  /* Silver Koi */
+  --bg: #0a0b0d;
+  --panel: #111317;
+  --panel-2: #15181c;
+  --raise: #1a1d22;
+  --inset: #0d0f12;
+  --border: #2a2e35;
+  --text: #e6e8eb;
+  --text-soft: #c9ced6;
+  --muted: #9ca2aa;
+  --faint: #80868f;
+  --accent: #c9ced6;
+  --accent-hover: #e6e8eb;
+  --accent-text: #f7f5ef;
+  --accent-line: #4f555e;
+  --accent-soft: rgba(201, 206, 214, 0.14);
+  --on-accent: #0a0b0d;
+  --highlight: #f7f5ef;
+  --attention: #e9b872;
+  --attention-soft: rgba(233, 184, 114, 0.08);
+  --on-attention: #1a1006;
+  --danger: #e57368;
+  --danger-text: #f2aaa3;
+  --danger-soft: #2b1715;
+  --danger-line: #5c2a25;
+  --ok: #b9dcc2;
+  --add-bg: #18221c;
+  --add-text: #b9dcc2;
+  --del-bg: #2a1a1b;
+  --del-text: #e9b7b9;
+  --code-bg: #181b20;
+  --scrollbar: #2a2e35;
+  --status-bg: #0d0e10;
+  --kbd-bg: rgba(255, 255, 255, 0.1);
+  --backdrop: rgba(0, 0, 0, 0.66);
+  --shadow: rgba(0, 0, 0, 0.5);
+  --display-font: "Sora", system-ui, sans-serif;
+  --display-weight: 600;
+  --emblem-body: #c9ced6;
+  --emblem-body-stroke: none;
+  --emblem-fin: #9ca2aa;
+  --emblem-fin-opacity: 0.55;
+  --emblem-line: #f7f5ef;
+  --emblem-eye: #0a0b0d;
+  --emblem-glow: none;
+  --emblem-enso: none;
+  --emblem-moon: none;
+  --emblem-star: inline;
+  --emblem-clouds: none;
+  --emblem-rays: none;
+  --emblem-bubbles: none;
+  --emblem-bubble: #a8a093;
+  color-scheme: dark;
+}
+
+[data-theme="storm"] {
+  /* Storm Cloud */
+  --bg: #0e0c0c;
+  --panel: #171414;
+  --panel-2: #1c1817;
+  --raise: #221d1c;
+  --inset: #120f0f;
+  --border: #352d2a;
+  --text: #ece2d2;
+  --text-soft: #d8ccb9;
+  --muted: #b3a796;
+  --faint: #8f8475;
+  --accent: #c1272d;
+  --accent-hover: #d43a40;
+  --accent-text: #e8554f;
+  --accent-line: #6e2a26;
+  --accent-soft: rgba(193, 39, 45, 0.16);
+  --on-accent: #ffffff;
+  --highlight: #e6d7bf;
+  --attention: #f2a65a;
+  --attention-soft: rgba(242, 166, 90, 0.08);
+  --on-attention: #1a1006;
+  --danger: #e57368;
+  --danger-text: #f2aaa3;
+  --danger-soft: #2b1715;
+  --danger-line: #5c2a25;
+  --ok: #b7c99a;
+  --add-bg: #1b2216;
+  --add-text: #c4d8a6;
+  --del-bg: #2d1414;
+  --del-text: #f0a8a2;
+  --code-bg: #221c1a;
+  --scrollbar: #352d2a;
+  --status-bg: #110e0e;
+  --kbd-bg: rgba(255, 255, 255, 0.1);
+  --backdrop: rgba(0, 0, 0, 0.66);
+  --shadow: rgba(0, 0, 0, 0.5);
+  --display-font: "Shippori Mincho", "Hiragino Mincho ProN", serif;
+  --display-weight: 800;
+  --emblem-body: #231d1c;
+  --emblem-body-stroke: #e6d7bf;
+  --emblem-fin: #c1272d;
+  --emblem-fin-opacity: 1;
+  --emblem-line: #c1272d;
+  --emblem-eye: #fff6e0;
+  --emblem-glow: none;
+  --emblem-enso: none;
+  --emblem-moon: none;
+  --emblem-star: none;
+  --emblem-clouds: inline;
+  --emblem-rays: none;
+  --emblem-bubbles: none;
+  --emblem-bubble: #a8a093;
+  color-scheme: dark;
+}
+
+[data-theme="abyss"] {
+  /* Abyss */
+  --bg: #060d1a;
+  --panel: #0b1628;
+  --panel-2: #0f1b31;
+  --raise: #122139;
+  --inset: #081120;
+  --border: #1d3253;
+  --text: #e3eefb;
+  --text-soft: #c3d4ea;
+  --muted: #93a9c6;
+  --faint: #7189a9;
+  --accent: #5aa2e6;
+  --accent-hover: #7cb8f0;
+  --accent-text: #8cc2f4;
+  --accent-line: #2a5d93;
+  --accent-soft: rgba(90, 162, 230, 0.16);
+  --on-accent: #061020;
+  --highlight: #bfe0ff;
+  --attention: #f2b15a;
+  --attention-soft: rgba(242, 177, 90, 0.08);
+  --on-attention: #1a1006;
+  --danger: #f08a8a;
+  --danger-text: #f5b3b3;
+  --danger-soft: #2a1424;
+  --danger-line: #5a2a3e;
+  --ok: #7fd3b0;
+  --add-bg: #0e2a26;
+  --add-text: #9be3c6;
+  --del-bg: #2a1424;
+  --del-text: #f2a9c4;
+  --code-bg: #11203a;
+  --scrollbar: #1d3253;
+  --status-bg: #071022;
+  --kbd-bg: rgba(255, 255, 255, 0.1);
+  --backdrop: rgba(0, 0, 0, 0.66);
+  --shadow: rgba(0, 0, 0, 0.5);
+  --display-font: "Space Grotesk", system-ui, sans-serif;
+  --display-weight: 700;
+  --emblem-body: #3f7fc4;
+  --emblem-body-stroke: none;
+  --emblem-fin: #9cc9f2;
+  --emblem-fin-opacity: 0.7;
+  --emblem-line: #bfe0ff;
+  --emblem-eye: #e3eefb;
+  --emblem-glow: none;
+  --emblem-enso: none;
+  --emblem-moon: none;
+  --emblem-star: none;
+  --emblem-clouds: none;
+  --emblem-rays: inline;
+  --emblem-bubbles: inline;
+  --emblem-bubble: #93a9c6;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -342,12 +582,53 @@ kbd { font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: var(-
 
 /* ----------------------------------------------------------------- emblem */
 
-.emblem .emblem-glow { display: var(--emblem-glow); }
-.emblem .emblem-enso { display: var(--emblem-enso); }
 .emblem { display: block; flex-shrink: 0; overflow: visible; }
-.emblem .emblem-body { fill: var(--emblem-body); }
+.emblem .emblem-body { fill: var(--emblem-body); stroke: var(--emblem-body-stroke); stroke-width: 2.5; stroke-linejoin: round; }
 .emblem .emblem-fin { fill: var(--emblem-fin); opacity: var(--emblem-fin-opacity); }
 .emblem .emblem-line { fill: none; stroke: var(--emblem-line); stroke-linecap: round; opacity: 0.85; }
 .emblem .emblem-line.faint { opacity: 0.55; }
 .emblem .emblem-whisker { fill: none; stroke: var(--emblem-fin); stroke-linecap: round; }
 .emblem .emblem-eye { fill: var(--emblem-eye); }
+.emblem .emblem-glow { display: var(--emblem-glow); }
+.emblem .emblem-enso { display: var(--emblem-enso); }
+.emblem .emblem-moon { display: var(--emblem-moon); }
+.emblem .emblem-star { display: var(--emblem-star); }
+.emblem .emblem-clouds { display: var(--emblem-clouds); }
+.emblem .emblem-rays { display: var(--emblem-rays); }
+.emblem .emblem-bubbles { display: var(--emblem-bubbles); fill: none; stroke: var(--emblem-bubble); stroke-width: 1.4; }
+
+/* While the agent works, the fish swims a slow circle around the emblem's centre and flicks
+   its tail. (Turned off when macOS asks for reduced motion.) */
+.emblem .emblem-fish, .emblem .emblem-tail { transform-box: view-box; }
+.emblem .emblem-fish { transform-origin: 106px 106px; }
+.emblem .emblem-tail { transform-origin: 74px 168px; }
+.emblem.swimming .emblem-fish { animation: df-swim 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.emblem.swimming .emblem-tail { animation: df-tail 0.8s ease-in-out infinite alternate; }
+@keyframes df-swim {
+  0% { transform: rotate(0deg) translateY(0); }
+  25% { transform: rotate(90deg) translateY(-3px); }
+  50% { transform: rotate(180deg) translateY(0); }
+  75% { transform: rotate(270deg) translateY(3px); }
+  100% { transform: rotate(360deg) translateY(0); }
+}
+@keyframes df-tail {
+  from { transform: rotate(-9deg); }
+  to { transform: rotate(9deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .emblem.swimming .emblem-fish, .emblem.swimming .emblem-tail { animation: none; }
+}
+
+/* ------------------------------------------------------------ theme cards */
+
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+.theme-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 11px; border: 1px solid var(--border); background: var(--bg); color: var(--text); text-align: left; transition: border-color 0.15s, box-shadow 0.15s; }
+.theme-card:hover { border-color: var(--accent-line); }
+.theme-card.selected { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-card-art { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); }
+.theme-card-art .swatches { display: flex; gap: 4px; margin-left: auto; }
+.theme-card-art .swatches span { width: 12px; height: 12px; border-radius: 3px; }
+.theme-card-name { font-family: var(--display-font); font-weight: var(--display-weight); font-size: 15px; line-height: 1.2; color: var(--accent-text); }
+.theme-card-note { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.theme-card.system .theme-card-art { padding: 0; gap: 0; overflow: hidden; }
+.theme-card.system .theme-half { flex: 1; height: 100%; display: grid; place-items: center; background: var(--panel); }

@@ -136,7 +136,7 @@ export interface ModelPreset {
   downloaded: boolean;
 }
 
-export type Appearance = "system" | "light" | "dark";
+export type Appearance = "system" | "sumi" | "pearl" | "crimson" | "silver" | "storm" | "abyss";
 
 export interface SettingsInfo {
   settings: AppSettings;

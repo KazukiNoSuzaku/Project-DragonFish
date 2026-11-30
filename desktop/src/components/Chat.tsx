@@ -116,7 +116,7 @@ export function Chat(props: Props) {
 
         {busy && approvals.length === 0 && (
           <div className="working">
-            <span className="spinner" />
+            <Logo size={26} decor={false} swimming />
             <span className="working-verb">Swimming…</span>
             <span className="working-detail">
               {props.turnStarted && <Elapsed since={props.turnStarted} />}
