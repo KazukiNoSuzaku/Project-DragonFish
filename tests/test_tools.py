@@ -145,7 +145,15 @@ def test_grep(ctx, ws):
 def test_default_tool_schemas_are_valid():
     registry = Registry(default_tools())
     shell = find_shell().name  # "bash", or "powershell" on Windows without Git Bash
-    assert registry.names() == ["read_file", "write_file", "edit_file", "list_dir", "grep", shell]
+    assert registry.names() == [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "list_dir",
+        "grep",
+        shell,
+        "remember",
+    ]
     assert registry.validate("write_file", {"path": "a", "content": "b"}) is None
     assert registry.validate("write_file", {"path": "a"}) is not None
 
@@ -275,3 +283,28 @@ def test_trailing_ampersand_runs_in_background(ctx):
     assert "Started in the background" in result.output
     kill_pid_tree(background_pid(result.output))
     assert "[exit code 0]" in run_bash({"command": "true && echo ok"}, ctx).output
+
+
+def test_edit_file_tolerates_pasted_line_numbers(ctx, ws):
+    (ws / "m.py").write_text("def add(a, b):\n    return a + b\n")
+    result = edit_file(
+        {
+            "path": "m.py",
+            "old_string": "     2\t    return a + b",
+            "new_string": (
+                "     2\t    return a + b\n     3\t\n"
+                "     4\tdef sub(a, b):\n     5\t    return a - b"
+            ),
+        },
+        ctx,
+    )
+    assert "Line-number prefixes" in result.output
+    assert (ws / "m.py").read_text() == (
+        "def add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a - b\n"
+    )
+
+
+def test_line_number_stripping_is_only_a_fallback(ctx, ws):
+    (ws / "data.tsv").write_text("1\tone\n2\ttwo\n")  # real content that looks numbered
+    edit_file({"path": "data.tsv", "old_string": "2\ttwo", "new_string": "2\tTWO"}, ctx)
+    assert (ws / "data.tsv").read_text() == "1\tone\n2\tTWO\n"

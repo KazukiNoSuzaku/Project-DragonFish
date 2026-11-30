@@ -51,6 +51,11 @@ class PermissionGate:
 
     def check(self, tool: Tool, tool_input: dict[str, Any]) -> tuple[Decision, str]:
         decision = _MODE_TABLE[self.mode][tool.permission]
+        if self.tainted and tool.injection_sensitive:
+            return Decision.ASK, (
+                f"Web content is in this conversation, so {tool.name} needs approval in every "
+                "mode (a web page could try to plant instructions)."
+            )
         if self.mode != "yolo" and self.tainted and tool.permission is Permission.EXEC:
             return Decision.ASK, "Web content is in this conversation, so commands need approval."
         if decision is Decision.ASK and tool.name in self._always:

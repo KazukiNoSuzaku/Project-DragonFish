@@ -29,6 +29,9 @@ def _default_data_dir() -> Path:
     return Path(os.environ.get("DRAGONFISH_HOME", Path.home() / ".dragonfish"))
 
 
+DEFAULT_LOCAL_CONTEXT = 32_768  # until a model is chosen (start_local fills in its own)
+
+
 @dataclass(frozen=True)
 class Settings:
     model: str = "claude-opus-5-5"
@@ -48,6 +51,14 @@ class Settings:
     local_gpu_layers: int = -1  # llama.cpp: layers on the GPU if the build has one (-1 = all)
     local_max_tokens: int = 8192
     local_keep_tool_results: int = 6  # newest tool results kept in full when trimming
+    compact_at_tokens: int = 150_000  # Claude: summarize the conversation past this size
+
+    @property
+    def compact_threshold(self) -> int:
+        """Context size (tokens) at which the conversation is summarized."""
+        if self.provider == "local":
+            return int((self.local_context or DEFAULT_LOCAL_CONTEXT) * 0.7)
+        return self.compact_at_tokens
 
     @property
     def tool_output_limit(self) -> int:
@@ -125,7 +136,14 @@ def load_system_prompt(settings: Settings) -> str:
         date=date.today().isoformat(),
         shell=_shell_hint(),
         tooling=detect_tooling(settings.workspace),
-    )
+    ).rstrip() + _memory_section(settings)
+
+
+def _memory_section(settings: Settings) -> str:
+    from dragonfish.core.memory import load_memory
+
+    memory = load_memory(settings.workspace, settings.data_dir)
+    return f"\n\n{memory}\n" if memory else "\n"
 
 
 def _shell_hint() -> str:

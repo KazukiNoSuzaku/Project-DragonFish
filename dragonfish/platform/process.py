@@ -196,9 +196,7 @@ class _WindowsJobs:
 
         info = Accounting()
         k32 = self._kernel32()
-        ok = k32.QueryInformationJobObject(
-            job, 1, ctypes.byref(info), ctypes.sizeof(info), None
-        )
+        ok = k32.QueryInformationJobObject(job, 1, ctypes.byref(info), ctypes.sizeof(info), None)
         return int(info.active_processes) if ok else 0
 
     def release(self, pid: int) -> None:

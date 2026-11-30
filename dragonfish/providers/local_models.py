@@ -87,9 +87,7 @@ def pick_tier(budget: str, memory_gb: float) -> str | None:
     return None
 
 
-def choose(
-    settings: Settings, fmt: str, budgets: list[tuple[str, float]]
-) -> ModelChoice:
+def choose(settings: Settings, fmt: str, budgets: list[tuple[str, float]]) -> ModelChoice:
     """The model to run. `budgets`: (kind, GB) pairs to try in order, e.g. [("gpu", 8)]."""
     if settings.local_model:  # the user chose
         known = _find_known(settings.local_model)
@@ -164,9 +162,7 @@ def download(settings: Settings, choice: ModelChoice) -> Path:
     if choice.format == "gguf" and choice.file:
         hf_hub_download(choice.repo, choice.file, local_dir=str(folder))
     elif choice.format == "gguf":
-        snapshot_download(
-            choice.repo, local_dir=str(folder), allow_patterns=[DEFAULT_GGUF_PATTERN]
-        )
+        snapshot_download(choice.repo, local_dir=str(folder), allow_patterns=[DEFAULT_GGUF_PATTERN])
     else:
         snapshot_download(choice.repo, local_dir=str(folder))
     path = find_weights(settings, choice)

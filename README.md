@@ -115,6 +115,7 @@ exact change first. Answer `y` (yes), `n` (no) or `a` (always allow this tool fo
 | `--local` | Run the local Qwen model (needed for now) |
 | `--effort medium` | Faster replies: turns off the model's step-by-step thinking |
 | `--local-model <id>` | Use a different MLX model from Hugging Face (see below) |
+| `--resume [id]` | Continue the last conversation in this folder (or a specific one) |
 | `--mode ask` / `auto-edit` / `yolo` | How much to ask before acting (see below) |
 | `--workspace <folder>` | Work on a different folder without `cd`-ing into it |
 | `-p "<task>"` | Run one task without the interactive prompt, then exit |
@@ -126,13 +127,36 @@ exact change first. Answer `y` (yes), `n` (no) or `a` (always allow this tool fo
 | Type | To |
 |---|---|
 | `/help` | list commands |
-| `/clear` | start a fresh conversation |
+| `/clear` | start a fresh conversation (the current one stays saved) |
+| `/sessions`, `/resume <n>` | list and resume saved conversations |
+| `/memory`, `/memory edit` | show or edit memory |
+| `/init` | have the agent write a `DRAGONFISH.md` for this project |
+| `/compact` | summarize the conversation to free up context |
 | `/mode auto-edit` | change the permission mode |
 | `/tools` | list the tools the agent can use |
 | `/cost` | show token usage for the session |
 | `/exit` or Ctrl+D | quit |
 | Ctrl+C | stop the current task (press again at an empty prompt to quit) |
 | Esc, then Enter | new line in your message |
+
+### Memory
+
+DragonFish remembers things between sessions in four ways:
+
+| Feature | How it works | Commands |
+|---|---|---|
+| **Saved conversations** | Every conversation is saved automatically to `~/.dragonfish/sessions/`. | `dragonfish --local --resume` continues the last conversation in this folder; `/sessions` lists them; `/resume <number>` switches |
+| **Project memory** | A `DRAGONFISH.md` file in your project folder, read at the start of every session. Write project notes there: how to run and test it, conventions, structure. (An existing `AGENTS.md` is read too.) | `/init` has the agent explore the project and write it; `/memory` shows it; `/memory edit` opens it |
+| **Personal memory** | `~/.dragonfish/MEMORY.md`, for your preferences across all projects. | `/memory edit user` |
+| **Learned facts** | The agent saves useful facts itself with its `remember` tool (it asks first). They are added under a `## Learned` heading in the memory file. | — |
+| **Summaries** | When a long task fills the model's context, DragonFish summarizes the conversation so far and continues from the summary. | `/compact` summarizes now |
+
+Memory files are loaded at the start of a session. If you edit them, start a new conversation
+with `/clear` to pick up the changes. Memory is kept short (about 2,000 tokens) so it fits the
+local model's context, so keep the files focused.
+
+For safety, once the agent has read content from the web, it always asks before saving to
+memory, even in `yolo` mode, so a web page can't plant instructions in your future sessions.
 
 ### Permission modes
 
@@ -150,6 +174,68 @@ Use `yolo` only in a throwaway folder.
 - Dangerous commands are refused in every mode, including `yolo`: for example `sudo`,
   deleting your home folder, formatting disks, or piping a download into a shell.
 - Commands run in a fresh shell in your project folder, with a time limit.
+
+---
+
+## Desktop app
+
+DragonFish also has a desktop app: a chat window with tool cards, diffs, approval buttons,
+your saved conversations, a file browser with a code viewer, a memory editor and a settings
+page. It runs the same agent as the terminal version.
+
+The app runs the `dragonfish` command in the background, so **do the Setup steps above
+first** (install `dragonfish` and download the model).
+
+### Option A: build the installer (`.dmg`)
+
+Needs [Node.js](https://nodejs.org) 22.12 or newer (`node --version` to check).
+
+```bash
+cd desktop
+npm install
+npm run dist
+```
+
+This creates `desktop/release/DragonFish-0.1.0-arm64.dmg` (about 120 MB; Apple Silicon only).
+Open it and drag **DragonFish** into **Applications**.
+
+The app is not signed with an Apple Developer ID, so the first time you open it macOS blocks
+it. Either:
+
+- right-click DragonFish in Applications, choose **Open**, then **Open** again (on macOS 15+
+  you may need **System Settings → Privacy & Security → Open Anyway**), or
+- run `xattr -dr com.apple.quarantine /Applications/DragonFish.app` once.
+
+This is only needed for a `.dmg` that was downloaded or copied from another Mac. One you build
+yourself opens normally.
+
+### Option B: run it from the source folder
+
+```bash
+cd desktop
+npm install          # first time only
+npm run build        # first time, and after you change the app's code
+npm start
+```
+
+For app development, `npm run dev` starts it with live reload.
+
+### Using the app
+
+- When the window opens, choose a project folder. The app starts DragonFish in the background
+  (it loads the model, which takes a few seconds) and connects to it.
+- **File → Open Folder…** (⌘O) switches to another project.
+- **Settings** (⌘, or the ⚙ button, or click the model name in the status bar):
+  - **Model**: Qwen3.5 9B (default), Qwen3.5 4B, or any other MLX model from Hugging Face.
+    A model you haven't used before is downloaded when you save (the loading screen shows
+    the progress).
+  - **Reasoning**: thinking on (best results) or off (faster).
+  - **Default permission mode**: ask, auto-edit or yolo.
+
+  Saving restarts the agent with the new settings, and your conversation stays open.
+- Approval cards accept keyboard shortcuts: **Y** allow, **A** always allow, **N** deny.
+- In the message box, `/compact` summarizes the conversation, `/new` starts a new chat and
+  `/init` writes a `DRAGONFISH.md` for the project.
 
 ---
 
@@ -234,6 +320,8 @@ dragonfish/
               model fit this machine), qwen_format.py (prompt + parsing)
   tools/      file tools (fs.py) and the shell tool (shell.py)
   cli/        the terminal interface: banner, rendering, prompt, slash commands
+  server/     `dragonfish serve`: the WebSocket backend for the desktop app
+desktop/      the desktop app (Electron + React + TypeScript)
 ```
 
 ---
@@ -243,6 +331,9 @@ dragonfish/
 | Path | Contents |
 |---|---|
 | `~/.dragonfish/models/` | downloaded models |
+| `~/.dragonfish/sessions/` | saved conversations |
+| `~/.dragonfish/MEMORY.md` | your personal memory |
+| `<project>/DRAGONFISH.md` | that project's memory |
 | `~/.dragonfish/history` | your prompt history |
 | `~/.dragonfish/config.toml` | optional default settings (for example `effort = "medium"`) |
 
@@ -261,6 +352,9 @@ On Windows, `~` is your user folder (`C:\Users\<you>`).
 | The download stopped partway | Run `dragonfish --local` again; it resumes. |
 | `The conversation is too long for the local model` | Type `/clear` to start a fresh conversation. |
 | It is slow, or the Mac feels sluggish | Use `--effort medium` or the 4B model, and close other heavy apps. |
+| The app says it could not start the `dragonfish` command | Install it (Setup step 3), then click **Try again**. |
+| The app shows an error after you changed the model | Open **Settings…** from the error screen and pick a model that works. |
+| macOS says the app "can't be opened" or "is damaged" | See "Option A" under Desktop app: right-click → Open, or remove the quarantine flag. |
 | The pixel banner looks garbled | Use a terminal with true-color support: Windows Terminal, iTerm2, Ghostty, or the VS Code terminal. |
 
 ---
@@ -270,6 +364,7 @@ On Windows, `~` is your user folder (`C:\Users\<you>`).
 ```bash
 uv tool uninstall dragonfish
 rm -rf ~/.dragonfish          # removes downloaded models, history and settings
+rm -rf /Applications/DragonFish.app "$HOME/Library/Application Support/DragonFish"  # the desktop app
 ```
 
 On Windows (PowerShell), the second line is `Remove-Item -Recurse -Force ~\.dragonfish`.

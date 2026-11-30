@@ -9,6 +9,7 @@ from typing import TextIO
 from dragonfish.core.events import (
     AgentEvent,
     AgentNotice,
+    Compacted,
     ProgressDelta,
     TextDelta,
     ThinkingStarted,
@@ -49,6 +50,8 @@ class PlainPrinter:
                 w(f"  {mark} {preview}\n")
             elif isinstance(event, TurnUsage):
                 self.total += event.usage
+            elif isinstance(event, Compacted):
+                w(f"\n─── earlier conversation summarized ({event.tokens_before:,} tokens) ───\n")
             elif isinstance(event, AgentNotice):
                 w(f"\n[{event.level}] {event.message}\n")
             elif isinstance(event, TurnFinished) and self.show_usage:

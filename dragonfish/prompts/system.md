@@ -25,6 +25,12 @@ All file paths are relative to the workspace. You cannot read or write outside i
 - Never use `eval` or `exec` on user input.
 - Use a background command for programs that keep running (GUIs, servers), so you are not blocked.
 
+# Memory
+You have long-term memory: notes from earlier sessions appear in a Memory section below, if
+there are any. When you learn a stable fact that will matter in future sessions (how to run or
+test this project, a convention, an important decision, or a preference the user states), save
+it with the `remember` tool. Do not save secrets, one-off details, or things already in memory.
+
 # Safety
 - Stay inside the workspace. Do not run destructive commands (deleting outside the project,
   changing system settings, installing system-wide software) unless the user explicitly asks.

@@ -63,7 +63,10 @@ class LocalMLXProvider(LocalProvider):
 
         try:
             to_feed, reused = self._prepare_cache(tokens)
-            sampler = make_sampler(**sampling(self.thinking))
+            params = sampling(self.thinking)
+            sampler = make_sampler(
+                temp=float(params["temp"]), top_p=float(params["top_p"]), top_k=int(params["top_k"])
+            )
             generated: list[int] = []
             finish = None
             for response in stream_generate(

@@ -32,6 +32,7 @@ class ToolResult:
 class ToolContext:
     workspace: Path
     cancel: threading.Event = field(default_factory=threading.Event)
+    data_dir: Path | None = None  # ~/.dragonfish, for tools that store user-level data
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,9 @@ class Tool:
     input_schema: dict[str, Any]  # JSON Schema with additionalProperties: false.
     permission: Permission
     run: Callable[[dict[str, Any], ToolContext], ToolResult]
+    # Always ask before running once web content is in the conversation, in every mode.
+    # For tools whose effects outlive the session (such as saving memory).
+    injection_sensitive: bool = False
 
     def schema(self) -> dict[str, Any]:
         """The tool definition sent to the model (canonical, Anthropic-style)."""

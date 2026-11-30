@@ -20,6 +20,7 @@ from dragonfish.cli import theme
 from dragonfish.core.events import (
     AgentEvent,
     AgentNotice,
+    Compacted,
     ProgressDelta,
     TextDelta,
     ThinkingStarted,
@@ -36,7 +37,7 @@ MAX_OUTPUT_LINES = 12
 
 def short_args(tool_input: dict[str, Any], limit: int = 70) -> str:
     """A one-line summary of a tool's input for its card header."""
-    for key in ("command", "path", "url", "query", "pattern"):
+    for key in ("command", "path", "url", "query", "pattern", "fact"):
         if isinstance(tool_input.get(key), str):
             value = tool_input[key].replace("\n", " ")
             return value if len(value) <= limit else value[: limit - 1] + "…"
@@ -117,6 +118,16 @@ class Renderer:
             self._flush_segment()
             color = {"info": theme.MUTED, "warning": theme.GOLD, "error": theme.ERROR}[event.level]
             self._print(Text(f"  {event.message}", style=color))
+        elif isinstance(event, Compacted):
+            self._flush_segment()
+            self._print(
+                Text(
+                    f"  ─── earlier conversation summarized "
+                    f"({format_tokens(event.tokens_before)} tokens → "
+                    f"{format_tokens(len(event.summary) // 4)}) ───",
+                    style=theme.EMBER,
+                )
+            )
         elif isinstance(event, TurnFinished):
             self._end_progress()
             self._flush_segment()

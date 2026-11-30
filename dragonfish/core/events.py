@@ -99,6 +99,14 @@ class AgentNotice:
 
 
 @dataclass(frozen=True)
+class Compacted:
+    """Earlier conversation was replaced by a summary to free up context."""
+
+    tokens_before: int
+    summary: str
+
+
+@dataclass(frozen=True)
 class TurnFinished:
     """The agent is done with the user's message and waiting for the next one."""
 
@@ -114,5 +122,6 @@ AgentEvent = (
     | ToolResultEvent
     | TurnUsage
     | AgentNotice
+    | Compacted
     | TurnFinished
 )

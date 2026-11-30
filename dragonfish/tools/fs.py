@@ -137,6 +137,17 @@ def edit_file(inp: dict[str, Any], ctx: ToolContext) -> ToolResult:
         # The model writes \n; a Windows-style file has \r\n. Match in the file's style.
         old, new = _crlf(old), _crlf(new)
         count = before.count(old)
+    note = ""
+    if count == 0 and has_line_numbers(old):
+        # Models often paste read_file's "   12\t" prefixes into old_string. If the text
+        # matches once they are removed, use that (and strip them from new_string too).
+        stripped_old = strip_line_numbers(old)
+        if stripped_old and before.count(stripped_old):
+            old = stripped_old
+            if has_line_numbers(new):
+                new = strip_line_numbers(new)
+            count = before.count(old)
+            note = " Line-number prefixes from read_file were removed; don't include them."
     if count == 0:
         raise ToolError(
             f"old_string was not found in {rel}. Read the file first and copy the exact text, "
@@ -150,12 +161,25 @@ def edit_file(inp: dict[str, Any], ctx: ToolContext) -> ToolResult:
     after = before.replace(old, new)
     path.write_text(after, encoding="utf-8", newline="")
     return _diff_result(
-        f"Edited {rel} ({count} replacement{'s' * (count > 1)}).", rel, before, after
+        f"Edited {rel} ({count} replacement{'s' * (count > 1)}).{note}", rel, before, after
     )
 
 
 def _crlf(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\n", "\r\n")
+
+
+_LINE_PREFIX = re.compile(r"^ *\d+\t")
+
+
+def has_line_numbers(text: str) -> bool:
+    """True if every non-empty line starts with a read_file-style "   12\t" prefix."""
+    lines = [ln for ln in text.split("\n") if ln.strip()]
+    return bool(lines) and all(_LINE_PREFIX.match(ln) for ln in lines)
+
+
+def strip_line_numbers(text: str) -> str:
+    return "\n".join(_LINE_PREFIX.sub("", ln, count=1) for ln in text.split("\n"))
 
 
 def list_dir(inp: dict[str, Any], ctx: ToolContext) -> ToolResult:
@@ -245,7 +269,9 @@ PATH = {"type": "string", "description": "Path relative to the workspace."}
 FS_TOOLS = [
     Tool(
         "read_file",
-        "Read a text file. Returns numbered lines. For large files, page with offset and limit.",
+        "Read a text file. Returns lines prefixed with their line number and a tab; the "
+        "numbers are for reference only and are not part of the file. For large files, page "
+        "with offset and limit.",
         _schema(
             {
                 "path": PATH,
@@ -268,7 +294,8 @@ FS_TOOLS = [
     Tool(
         "edit_file",
         "Replace exact text in a file. old_string must match the file exactly (including "
-        "indentation) and be unique unless replace_all is true. Read the file first.",
+        "indentation) and be unique unless replace_all is true. Read the file first, and copy "
+        "the text without the line-number prefixes that read_file shows.",
         _schema(
             {
                 "path": PATH,
