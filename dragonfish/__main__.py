@@ -37,13 +37,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("-p", "--print", dest="prompt", help="run one prompt headless and exit")
     parser.add_argument(
-        "--demo", action="store_true", help="try the UI offline with a scripted model (no API key)"
-    )
-    parser.add_argument(
         "--local",
         action="store_true",
-        help="run a local open model (Qwen, in-process: MLX on Apple Silicon, llama.cpp "
-        "elsewhere) instead of Claude",
+        help=argparse.SUPPRESS,  # local Qwen is the default now; kept so old commands still work
     )
     parser.add_argument(
         "--resume",
@@ -59,17 +55,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def build_agent(settings: Settings, demo: bool, interactive: bool = True) -> Agent:
+def build_agent(settings: Settings, interactive: bool = True) -> Agent:
     from dragonfish.tools import default_tools
 
     registry = Registry(default_tools())
     provider: Provider
-    if demo:
-        from dragonfish.providers.demo import LOOK_AROUND, DemoProvider
-
-        provider = DemoProvider()
-        registry = Registry([LOOK_AROUND])
-    elif settings.provider == "local":
+    if settings.provider == "local":
         provider, settings = _start_local(settings, interactive)  # settings gain the model
     else:
         from dragonfish.providers.anthropic_provider import AnthropicProvider
@@ -146,7 +137,7 @@ def serve_main(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
     settings = load_settings(args)
     try:
-        agent = build_agent(settings, args.demo, interactive=False)
+        agent = build_agent(settings, interactive=False)
     except ProviderError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -172,30 +163,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = load_settings(args)
     try:
-        agent = build_agent(settings, args.demo)
+        agent = build_agent(settings)
     except ProviderError as exc:
-        print(
-            f"error: {exc}\nTip: try the interface offline with: dragonfish --demo", file=sys.stderr
-        )
+        print(f"error: {exc}", file=sys.stderr)
         return 2
-    sessions = None
-    resumed = None
-    if not args.demo:
-        from dragonfish.core.sessions import SessionBinding, SessionStore
+    from dragonfish.core.sessions import SessionBinding, SessionStore
 
-        sessions = SessionBinding(SessionStore(settings.data_dir), agent)
-        if args.resume:
-            try:
-                resumed = sessions.resume(args.resume)
-            except KeyError as exc:
-                print(f"error: {exc.args[0]}", file=sys.stderr)
-                return 2
+    sessions = SessionBinding(SessionStore(settings.data_dir), agent)  # every chat is saved
+    resumed = None
+    if args.resume:
+        try:
+            resumed = sessions.resume(args.resume)
+        except KeyError as exc:
+            print(f"error: {exc.args[0]}", file=sys.stderr)
+            return 2
     if args.prompt:
         return run_headless(agent, args.prompt)
 
     from dragonfish.cli.app import App
 
-    return App(agent, demo=args.demo, sessions=sessions).run(resumed)
+    return App(agent, sessions=sessions).run(resumed)
 
 
 if __name__ == "__main__":

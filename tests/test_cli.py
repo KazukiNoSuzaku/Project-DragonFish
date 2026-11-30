@@ -9,7 +9,8 @@ from dragonfish.cli.render import Renderer, short_args
 from dragonfish.core.agent import Agent
 from dragonfish.core.config import Settings
 from dragonfish.core.permissions import PermissionGate
-from dragonfish.providers.demo import LOOK_AROUND, DemoProvider
+from dragonfish.providers.mock import MockProvider, mock_turn
+from dragonfish.tools.fs import FS_TOOLS
 from dragonfish.tools.registry import Registry
 
 
@@ -31,11 +32,16 @@ def test_short_args_prefers_meaningful_keys():
     assert short_args({"x": "y" * 200}, limit=20).endswith("…")
 
 
-def test_demo_session_renders_end_to_end(tmp_path):
+def test_session_renders_end_to_end(tmp_path):
     (tmp_path / "calc.py").write_text("")
     agent = Agent(
-        DemoProvider(delay=0),
-        Registry([LOOK_AROUND]),
+        MockProvider(
+            [
+                mock_turn("Looking around.", [("list_dir", {})]),
+                mock_turn("Found **calc.py**."),
+            ]
+        ),
+        Registry(FS_TOOLS),
         PermissionGate(),
         Settings(workspace=tmp_path),
         "sys",
@@ -47,5 +53,4 @@ def test_demo_session_renders_end_to_end(tmp_path):
         renderer.handle(event)
     renderer.end_turn()
     out = buf.getvalue()
-    assert "look_around" in out and "calc.py" in out
-    assert "offline demo mode" in out and "2.6k in" in out
+    assert "list_dir" in out and "calc.py" in out and "Found" in out

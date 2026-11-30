@@ -43,7 +43,7 @@ class Settings:
     refusal_fallback: bool = True  # Server-side fallback model when a request is refused.
     data_dir: Path = field(default_factory=_default_data_dir)
     # Local open model, run in-process. Used when provider == "local".
-    provider: str = "anthropic"  # anthropic | local
+    provider: str = "local"  # local (Qwen, the default) | anthropic (only via config.toml)
     local_engine: str = "auto"  # auto | mlx (Apple Silicon) | llamacpp (everything else)
     local_model: str | None = None  # Hugging Face repo id; None = sized to this machine
     local_model_file: str | None = None  # GGUF file inside the repo (llama.cpp only)

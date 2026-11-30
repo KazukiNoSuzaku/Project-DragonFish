@@ -42,14 +42,12 @@ class App:
         self,
         agent: Agent,
         console: Console | None = None,
-        demo: bool = False,
         sessions: SessionBinding | None = None,
     ):
         self.agent = agent
         self.sessions = sessions
         self.console = console or Console(highlight=False)
         self.renderer = Renderer(self.console)
-        self.demo = demo
         self._events: queue.Queue[Any] = queue.Queue()
         agent.ask_permission = self._ask_from_worker
         self.session = self._make_session()
@@ -83,7 +81,7 @@ class App:
     def _toolbar(self) -> HTML:
         s = self.agent.settings
         cost = self.renderer.session_usage.cost_usd
-        model = "demo" if self.demo else s.display_model
+        model = s.display_model
         return HTML(
             f" <b>{model}</b> · effort {s.effort} · mode {self.agent.gate.mode}"
             f" · ${cost:.3f} · /help"
@@ -92,9 +90,7 @@ class App:
     def print_banner(self) -> None:
         s = self.agent.settings
         self.console.print(
-            banner(
-                s.display_model, s.effort, self.agent.gate.mode, _home(str(s.workspace)), self.demo
-            )
+            banner(s.display_model, s.effort, self.agent.gate.mode, _home(str(s.workspace)))
         )
 
     # -------------------------------------------------------------------- run

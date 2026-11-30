@@ -101,7 +101,7 @@ class Backend:
         s = self.settings
         return {
             "type": "state",
-            "model": "demo (offline)" if self.provider.name == "demo" else s.display_model,
+            "model": s.display_model,
             "provider": s.provider,
             "effort": s.effort,
             "mode": self.gate.mode,

@@ -77,7 +77,7 @@ open a new terminal window.
 Start DragonFish once:
 
 ```bash
-dragonfish --local
+dragonfish
 ```
 
 On the first run it picks a Qwen3.5 model that fits your computer (see
@@ -96,7 +96,7 @@ it there:
 
 ```bash
 mkdir ~/my-calculator && cd ~/my-calculator
-dragonfish --local
+dragonfish
 ```
 
 Then type a task, for example:
@@ -112,14 +112,12 @@ exact change first. Answer `y` (yes), `n` (no) or `a` (always allow this tool fo
 
 | Option | What it does |
 |---|---|
-| `--local` | Run the local Qwen model (needed for now) |
 | `--effort medium` | Faster replies: turns off the model's step-by-step thinking |
 | `--local-model <id>` | Use a different MLX model from Hugging Face (see below) |
 | `--resume [id]` | Continue the last conversation in this folder (or a specific one) |
 | `--mode ask` / `auto-edit` / `yolo` | How much to ask before acting (see below) |
 | `--workspace <folder>` | Work on a different folder without `cd`-ing into it |
 | `-p "<task>"` | Run one task without the interactive prompt, then exit |
-| `--demo` | Try the interface with a scripted fake model (no download needed) |
 | `--version`, `--help` | Version and full option list |
 
 ### Inside DragonFish
@@ -145,7 +143,7 @@ DragonFish remembers things between sessions in four ways:
 
 | Feature | How it works | Commands |
 |---|---|---|
-| **Saved conversations** | Every conversation is saved automatically to `~/.dragonfish/sessions/`. | `dragonfish --local --resume` continues the last conversation in this folder; `/sessions` lists them; `/resume <number>` switches |
+| **Saved conversations** | Every conversation is saved automatically to `~/.dragonfish/sessions/`. | `dragonfish --resume` continues the last conversation in this folder; `/sessions` lists them; `/resume <number>` switches |
 | **Project memory** | A `DRAGONFISH.md` file in your project folder, read at the start of every session. Write project notes there: how to run and test it, conventions, structure. (An existing `AGENTS.md` is read too.) | `/init` has the agent explore the project and write it; `/memory` shows it; `/memory edit` opens it |
 | **Personal memory** | `~/.dragonfish/MEMORY.md`, for your preferences across all projects. | `/memory edit user` |
 | **Learned facts** | The agent saves useful facts itself with its `remember` tool (it asks first). They are added under a `## Learned` heading in the memory file. | — |
@@ -257,8 +255,8 @@ By default DragonFish picks the largest Qwen3.5 model that runs well on your mac
 On the CPU, DragonFish stops at 4B so replies stay quick. To pick a model yourself:
 
 ```bash
-dragonfish --local --local-model unsloth/Qwen3.5-9B-GGUF            # Windows: a GGUF repo
-dragonfish --local --local-model mlx-community/Qwen3.5-4B-MLX-4bit  # Mac: an MLX repo
+dragonfish --local-model unsloth/Qwen3.5-9B-GGUF            # Windows: a GGUF repo
+dragonfish --local-model mlx-community/Qwen3.5-4B-MLX-4bit  # Mac: an MLX repo
 ```
 
 Or set it in `~/.dragonfish/config.toml`:
@@ -351,7 +349,7 @@ On Windows, `~` is your user folder (`C:\Users\<you>`).
 | `Local models need the local extra` | Reinstall with the extra: `uv tool install --editable ".[local]" --force` |
 | Commands run in PowerShell instead of bash (Windows) | Install [Git for Windows](https://git-scm.com/download/win), or set `DRAGONFISH_SHELL` to the full path of your `bash.exe`. |
 | `Python was not found; ... Microsoft Store` (Windows) | Install Python from python.org, or run `uv python install`. |
-| The download stopped partway | Run `dragonfish --local` again; it resumes. |
+| The download stopped partway | Run `dragonfish` again; it resumes. |
 | `The conversation is too long for the local model` | Type `/clear` to start a fresh conversation. |
 | It is slow, or the Mac feels sluggish | Use `--effort medium` or the 4B model, and close other heavy apps. |
 | The app says it could not start the `dragonfish` command | Install it (Setup step 3), then click **Try again**. |

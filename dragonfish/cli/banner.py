@@ -106,14 +106,12 @@ def title_pixels(word: str = "DRAGONFISH") -> list[list[str | None]]:
     return [[None] * width, *grid]  # one blank row on top so the title sits centered
 
 
-def banner(
-    model: str, effort: str, mode: str, workspace: str, demo: bool = False
-) -> RenderableType:
+def banner(model: str, effort: str, mode: str, workspace: str) -> RenderableType:
     info = Text()
     info.append(f"v{__version__}", style=theme.MUTED)
     info.append("  ·  a hand-built coding agent\n\n", style=theme.MUTED)
     info.append("model     ", style=theme.MUTED)
-    info.append(f"{model}" + ("  (offline demo)" if demo else "") + "\n", style=theme.TEXT)
+    info.append(f"{model}\n", style=theme.TEXT)
     info.append("effort    ", style=theme.MUTED)
     info.append(f"{effort}\n", style=theme.TEXT)
     info.append("mode      ", style=theme.MUTED)

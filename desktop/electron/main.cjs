@@ -111,7 +111,7 @@ function validateSettings(next) {
 }
 
 function settingsArgs() {
-  // DRAGONFISH_ARGS overrides everything (used for testing, e.g. "--demo").
+  // DRAGONFISH_ARGS overrides everything (for development).
   if (process.env.DRAGONFISH_ARGS) return process.env.DRAGONFISH_ARGS.split(" ").filter(Boolean);
   const s = currentSettings();
   return ["--local", "--local-model", s.model, "--effort", s.effort, "--mode", s.mode];
