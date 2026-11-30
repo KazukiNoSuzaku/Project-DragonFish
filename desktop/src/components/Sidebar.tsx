@@ -1,4 +1,5 @@
 import type { SessionMeta } from "../protocol";
+import { shortcut } from "../platform";
 import { Logo } from "./Logo";
 
 function ago(iso: string): string {
@@ -10,7 +11,8 @@ function ago(iso: string): string {
 }
 
 function folderName(path: string): string {
-  return path.split("/").filter(Boolean).pop() ?? path;
+  // The workspace is a native absolute path: "/" on macOS, "\" on Windows.
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
 interface Props {
@@ -77,7 +79,7 @@ export function Sidebar(props: Props) {
           <span className="workspace-name">{workspace ? folderName(workspace) : "Open folder…"}</span>
           <span className="workspace-change">change</span>
         </button>
-        <button className="gear" onClick={props.onSettings} title="Settings (⌘,)" aria-label="Settings">
+        <button className="gear" onClick={props.onSettings} title={`Settings (${shortcut(",")})`} aria-label="Settings">
           ⚙
         </button>
       </div>

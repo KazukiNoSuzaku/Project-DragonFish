@@ -6,12 +6,13 @@
   "private": true,
   "main": "electron/main.cjs",
   "scripts": {
-    "dev": "concurrently -k -n vite,app -c cyan,yellow \"vite\" \"wait-on tcp:127.0.0.1:5173 && VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
+    "dev": "concurrently -k -n vite,app -c cyan,yellow \"vite\" \"wait-on tcp:127.0.0.1:5173 && electron . --dev\"",
     "build": "tsc --noEmit && vite build",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
     "dist": "npm run icon && npm run build && electron-builder --mac dmg --arm64",
-    "icon": "electron scripts/render-icon.cjs"
+    "icon": "electron scripts/render-icon.cjs",
+    "dist:win": "npm run icon && npm run build && electron-builder --win nsis --x64"
   },
   "build": {
     "appId": "dev.dragonfish.desktop",
@@ -44,7 +45,35 @@
       "title": "DragonFish ${version}",
       "artifactName": "DragonFish-${version}-arm64.${ext}"
     },
-    "afterPack": "scripts/adhoc-sign.cjs"
+    "afterPack": "scripts/adhoc-sign.cjs",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "KazukiNoSuzaku",
+        "repo": "Project-DragonFish"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "DragonFish-Setup-${version}-x64.${ext}",
+      "shortcutName": "DragonFish",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "@fontsource/cinzel": "^5.3.0",

@@ -1,4 +1,4 @@
-// Which theme the app shows. "system" follows macOS: Sumi Ink in light mode, Pearl Glow in
+// Which theme the app shows. "system" follows the OS: Sumi Ink in light mode, Pearl Glow in
 // dark mode. The choice is saved by the Electron main process (which also sets the window
 // background and native controls) and cached in localStorage so the first paint is right.
 
@@ -14,7 +14,7 @@ export interface ThemeInfo {
 }
 
 export const THEMES: ThemeInfo[] = [
-  { id: "system", label: "Match macOS", note: "Sumi Ink in light mode, Pearl Glow in dark mode." },
+  { id: "system", label: "Match system", note: "Sumi Ink in light mode, Pearl Glow in dark mode." },
   { id: "sumi", label: "Sumi Ink", note: "Light: ink on washi paper, a seal-red accent." },
   { id: "pearl", label: "Pearl Glow", note: "Dark: pearl and gold on black." },
   { id: "crimson", label: "Crimson Moon", note: "Dark: bone white and crimson under a blood moon." },
@@ -53,7 +53,7 @@ export function setAppearance(appearance: Appearance): void {
   window.dragonfish?.setAppearance(appearance);
 }
 
-/** Keep the page's theme in sync with the saved setting and with macOS light/dark changes. */
+/** Keep the page's theme in sync with the saved setting and with the OS's light/dark changes. */
 export function useThemeSync(): void {
   useEffect(() => {
     window.dragonfish?.getSettings().then((info) => {

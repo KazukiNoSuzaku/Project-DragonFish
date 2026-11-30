@@ -10,6 +10,9 @@ Client -> server:
 Server -> client:
   state · event{event} · permission_request{id, name, input, reason, preview} · sessions ·
   file_tree · file_content · memory · error{message}
+
+`state` carries `version` (the DragonFish version) and `protocol` (PROTOCOL_VERSION), so the
+app can tell an engine too old for it and ask for an update.
 """
 
 from __future__ import annotations
@@ -20,6 +23,10 @@ from typing import Any
 
 from dragonfish.core.events import AgentEvent
 from dragonfish.core.sessions import to_jsonable
+
+# Bump when the app starts relying on a message or field an older backend does not send.
+# 1: the original protocol. 2: `state` gains version, protocol and machine.
+PROTOCOL_VERSION = 2
 
 _CAMEL = re.compile(r"(?<!^)(?=[A-Z])")
 

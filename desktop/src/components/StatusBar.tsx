@@ -1,3 +1,4 @@
+import { shortcut } from "../platform";
 import type { Mode } from "../protocol";
 
 interface Props {
@@ -22,7 +23,7 @@ export function StatusBar(p: Props) {
   const pct = p.contextLimit ? Math.min(100, (p.contextTokens / p.contextLimit) * 100) : 0;
   return (
     <footer className="status-bar">
-      <button className="status-item model" onClick={p.onSettings} title="Change model (⌘,)">
+      <button className="status-item model" onClick={p.onSettings} title={`Change model (${shortcut(",")})`}>
         <span className="pulse" /> {p.model}
       </button>
       <label className="status-item">

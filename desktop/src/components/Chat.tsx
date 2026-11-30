@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { THIS_COMPUTER } from "../platform";
 import type { PermissionRequest, TranscriptTool } from "../protocol";
 import type { Item } from "../useBackend";
 import { ApprovalCard } from "./ApprovalCard";
@@ -54,7 +55,7 @@ export function Chat(props: Props) {
           <div className="welcome">
             <Logo size={120} />
             <h1>What should we build?</h1>
-            <p>DragonFish plans, writes the code, runs it, and fixes what fails — on your Mac.</p>
+            <p>DragonFish plans, writes the code, runs it, and fixes what fails — on {THIS_COMPUTER}.</p>
             <div className="suggestions">
               {SUGGESTIONS.map((s) => (
                 <button key={s} className="suggestion" onClick={() => props.onSuggestion(s)}>

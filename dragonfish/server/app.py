@@ -8,6 +8,7 @@ so other programs and web pages on this machine cannot drive the agent.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import json
 import os
@@ -22,6 +23,7 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
+from dragonfish import __version__
 from dragonfish.core.agent import Agent
 from dragonfish.core.config import (
     DEFAULT_LOCAL_CONTEXT,
@@ -34,7 +36,8 @@ from dragonfish.core.memory import project_memory_path, user_memory_path
 from dragonfish.core.permissions import PermissionGate
 from dragonfish.core.sessions import SessionBinding, SessionStore
 from dragonfish.providers.base import Provider
-from dragonfish.server.protocol import encode_event, transcript
+from dragonfish.server.machine import machine_info
+from dragonfish.server.protocol import PROTOCOL_VERSION, encode_event, transcript
 from dragonfish.tools import default_tools
 from dragonfish.tools.base import Tool, ToolError
 from dragonfish.tools.fs import SKIP_DIRS, make_diff, resolve_in_workspace
@@ -79,6 +82,7 @@ class Backend:
         self._cancel = threading.Event()
         self._answers: dict[str, asyncio.Future[PermissionAnswer]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._machine: dict[str, Any] | None = None  # probed once, on first use
 
     def _make_agent(self) -> Agent:
         agent = Agent(
@@ -101,6 +105,9 @@ class Backend:
         s = self.settings
         return {
             "type": "state",
+            "version": __version__,
+            "protocol": PROTOCOL_VERSION,
+            "machine": self.machine(),
             "model": s.display_model,
             "provider": s.provider,
             "effort": s.effort,
@@ -114,6 +121,11 @@ class Backend:
             "session": asdict(self.binding.meta),
             "transcript": transcript(self.agent.archived + self.agent.messages),
         }
+
+    def machine(self) -> dict[str, Any]:
+        if self._machine is None:
+            self._machine = machine_info(self.settings)
+        return self._machine
 
     def sessions(self) -> dict[str, Any]:
         metas = self.store.list(self.settings.workspace)
@@ -155,16 +167,42 @@ class Backend:
     def cancel(self) -> None:
         self._cancel.set()
         for future in list(self._answers.values()):  # unblock a pending approval
-            if self._loop and not future.done():
-                self._loop.call_soon_threadsafe(future.set_result, "no")
+            if not future.done():
+                self._call_in_loop(_set_if_pending, future, "no")
+
+    def deny_pending(self) -> None:
+        """Answer every open approval "no". Runs on the event loop (the client went away)."""
+        for future in list(self._answers.values()):
+            _set_if_pending(future, "no")
+
+    def _call_in_loop(self, fn: Callable[..., Any], *args: Any) -> bool:
+        """Schedule `fn(*args)` on the event loop from another thread.
+
+        Returns False if there is no running loop any more (the client disconnected and the
+        loop closed): the call is dropped rather than raising "Event loop is closed".
+        """
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return False
+        try:
+            loop.call_soon_threadsafe(fn, *args)
+        except RuntimeError:  # closed between the check and the call
+            return False
+        return True
 
     def _ask_permission(self, request: PermissionRequest) -> PermissionAnswer:
-        """Called on the agent thread; waits for the client's answer."""
-        assert self._loop is not None
+        """Called on the agent thread; waits for the client's answer.
+
+        Without a client to answer (none connected, or it disconnected and its event loop
+        closed), the answer is "no": nothing runs without approval.
+        """
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return "no"
         request_id = secrets.token_hex(6)
 
         async def wait() -> PermissionAnswer:
-            future: asyncio.Future[PermissionAnswer] = self._loop.create_future()  # type: ignore[union-attr]
+            future: asyncio.Future[PermissionAnswer] = loop.create_future()
             self._answers[request_id] = future
             self.send(
                 {
@@ -182,7 +220,18 @@ class Backend:
             finally:
                 self._answers.pop(request_id, None)
 
-        return asyncio.run_coroutine_threadsafe(wait(), self._loop).result()
+        coroutine = wait()
+        try:
+            pending = asyncio.run_coroutine_threadsafe(coroutine, loop)
+        except RuntimeError:  # the loop closed just now
+            coroutine.close()  # never scheduled: close it to avoid a "never awaited" warning
+            return "no"
+        try:
+            return pending.result()
+        except (concurrent.futures.CancelledError, RuntimeError):
+            # The loop shut down while waiting. CancelledError is a BaseException, so without
+            # this it would escape the agent thread's error handling.
+            return "no"
 
     def answer(self, request_id: str, answer: str) -> None:
         future = self._answers.get(request_id)
@@ -220,11 +269,13 @@ class Backend:
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
             rel_dir = Path(dirpath).relative_to(root)
+            # Forward slashes on every OS: the app splits tree paths on "/" (and the file
+            # tools use the same form).
             for d in dirnames:
-                entries.append({"path": str(rel_dir / d), "dir": True})
+                entries.append({"path": (rel_dir / d).as_posix(), "dir": True})
             for f in sorted(filenames):
                 if f != ".DS_Store":
-                    entries.append({"path": str(rel_dir / f), "dir": False})
+                    entries.append({"path": (rel_dir / f).as_posix(), "dir": False})
             if len(entries) > MAX_TREE_ENTRIES:
                 break
         entries.sort(key=lambda e: e["path"].lower())
@@ -312,6 +363,12 @@ class Backend:
             self.send({"type": "error", "message": str(exc.args[0] if exc.args else exc)})
 
 
+def _set_if_pending(future: asyncio.Future[PermissionAnswer], answer: PermissionAnswer) -> None:
+    # Runs on the loop, possibly after the client already answered: set_result would raise.
+    if not future.done():
+        future.set_result(answer)
+
+
 def _read(path: Path) -> str:
     return path.read_text("utf-8", errors="replace") if path.is_file() else ""
 
@@ -346,7 +403,10 @@ def create_app(backend: Backend, token: str, on_ready: Callable[[], None] | None
         # Agent threads call send(); hop onto the event loop to write to the socket.
 
         def send(message: dict[str, Any]) -> None:
-            loop.call_soon_threadsafe(outbox.put_nowait, message)
+            # An agent thread may still be finishing after the client left and this loop
+            # closed: there is no one to send to, so drop the message instead of raising.
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(outbox.put_nowait, message)
 
         backend.send = send
 
@@ -370,6 +430,9 @@ def create_app(backend: Backend, token: str, on_ready: Callable[[], None] | None
         finally:
             writer_task.cancel()
             backend.send = lambda message: None
+            # No client is left to answer an open approval: deny it, so the agent thread
+            # carries on (and finishes) instead of waiting forever.
+            backend.deny_pending()
 
     return app
 

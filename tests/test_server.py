@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
+import warnings
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from dragonfish import __version__
 from dragonfish.core.config import Settings
-from dragonfish.core.events import TextDelta
+from dragonfish.core.events import PermissionRequest, TextDelta
 from dragonfish.providers.mock import MockProvider, mock_turn
 from dragonfish.server.app import Backend, allowed_origin, create_app
-from dragonfish.server.protocol import encode_event, event_kind, transcript
+from dragonfish.server.protocol import PROTOCOL_VERSION, encode_event, event_kind, transcript
 
 TOKEN = "test-token"
 
@@ -21,9 +25,10 @@ TOKEN = "test-token"
 def ws_dir(tmp_path: Path) -> Path:
     d = (tmp_path / "proj").resolve()
     d.mkdir()
-    (d / "app.py").write_text("print('hi')\n")
+    # newline="": the same bytes on every OS (Windows would otherwise write "\r\n").
+    (d / "app.py").write_text("print('hi')\n", newline="")
     (d / "pkg").mkdir()
-    (d / "pkg" / "mod.py").write_text("x = 1\n")
+    (d / "pkg" / "mod.py").write_text("x = 1\n", newline="")
     return d
 
 
@@ -40,6 +45,9 @@ def receive_until(ws, predicate, limit=200):
         seen.append(msg)
         if predicate(msg):
             return msg, seen
+        if msg["type"] == "error":
+            # The reply we wait for will not come: fail now instead of blocking forever.
+            raise AssertionError(f"server error while waiting: {msg['message']}")
     raise AssertionError(f"condition never met; saw {[m['type'] for m in seen]}")
 
 
@@ -123,6 +131,11 @@ def test_hello_returns_state_and_sessions(ws_dir, tmp_path):
         sessions = ws.receive_json()
     assert state["type"] == "state" and state["workspace"] == str(ws_dir)
     assert state["mode"] == "ask" and state["transcript"] == []
+    # The app checks these to tell an engine that is too old for it.
+    assert state["version"] == __version__ and state["protocol"] == PROTOCOL_VERSION
+    machine = state["machine"]
+    assert {"os", "model_reason", "models_dir", "gpu", "shell"} <= set(machine)
+    assert {"name", "offload", "in_use", "cuda_hint"} <= set(machine["gpu"])
     assert sessions["type"] == "sessions" and sessions["sessions"] == []
 
 
@@ -164,6 +177,65 @@ def test_denied_permission(ws_dir, tmp_path):
         result, _ = receive_until(ws, is_event("tool_result"))
         assert result["event"]["is_error"] is True
         receive_until(ws, is_event("turn_finished"))
+
+
+def test_disconnect_during_approval_denies_it_and_the_agent_finishes(ws_dir, tmp_path):
+    client, backend = make_client(
+        ws_dir,
+        tmp_path,
+        [
+            mock_turn("Writing.", [("write_file", {"path": "new.py", "content": "y = 2\n"})]),
+            mock_turn("OK, I won't."),
+        ],
+    )
+    with client.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.send_json({"type": "send_message", "text": "make new.py"})
+        receive_until(ws, lambda m: m["type"] == "permission_request")
+        # Leave without answering: the window closed while an approval was showing.
+    deadline = time.monotonic() + 5
+    while backend.busy and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not backend.busy  # the agent thread was not left waiting forever
+    assert not (ws_dir / "new.py").exists()  # no answer means no
+    assert backend._answers == {}
+    # It carried on normally after the denial (rather than the thread dying mid-turn).
+    last = backend.agent.messages[-1]
+    assert last["role"] == "assistant"
+    assert "OK, I won't." in str(last["content"])
+
+
+def _closed_loop_backend(ws_dir, tmp_path) -> Backend:
+    _, backend = make_client(ws_dir, tmp_path, [])
+    loop = asyncio.new_event_loop()
+    loop.close()
+    backend._loop = loop  # a client was connected, and its event loop has since closed
+    return backend
+
+
+def test_approval_with_a_closed_loop_is_denied(ws_dir, tmp_path):
+    backend = _closed_loop_backend(ws_dir, tmp_path)
+    request = PermissionRequest("t1", "bash", {"command": "echo hi"}, "runs a command")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # e.g. "coroutine was never awaited"
+        assert backend._ask_permission(request) == "no"
+
+
+def test_approval_with_no_client_is_denied(ws_dir, tmp_path):
+    _, backend = make_client(ws_dir, tmp_path, [])
+    request = PermissionRequest("t1", "bash", {"command": "echo hi"}, "runs a command")
+    assert backend._ask_permission(request) == "no"
+
+
+def test_cancel_with_a_closed_loop_does_not_raise(ws_dir, tmp_path):
+    backend = _closed_loop_backend(ws_dir, tmp_path)
+    pending = asyncio.new_event_loop()
+    try:
+        backend._answers["x"] = pending.create_future()
+        backend.cancel()  # used to raise "Event loop is closed"
+        assert backend._cancel.is_set()
+        assert backend._call_in_loop(print, "dropped") is False
+    finally:
+        pending.close()
 
 
 def test_sessions_new_and_resume(ws_dir, tmp_path):
