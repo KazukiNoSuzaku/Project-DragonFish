@@ -26,9 +26,12 @@ local = [
     "llama-cpp-python>=0.3.36,!=0.3.38; sys_platform != 'darwin' or platform_machine != 'arm64'",
 ]
 
-# Prebuilt llama.cpp wheels, so installing never needs a C++ compiler. The CPU build runs on
-# any x86-64 PC. For an NVIDIA GPU, swap the URL for .../whl/cu124 (or .../whl/vulkan for any
-# GPU) and reinstall; DragonFish then offloads the model to the GPU automatically.
+# Prebuilt llama.cpp wheels for Windows, so installing there never needs a C++ compiler. The
+# CPU build runs on any x86-64 PC. For an NVIDIA GPU, swap the URL for .../whl/cu124 (or
+# .../whl/vulkan) and reinstall; DragonFish offloads the model to an NVIDIA GPU automatically
+# (for other GPUs, set local_gpu_layers). On Linux and Intel Macs llama-cpp-python is built
+# from source, which needs a C/C++ compiler (build-essential, or Xcode Command Line Tools).
+# Apple Silicon uses MLX instead and does not install llama.cpp.
 [[tool.uv.index]]
 name = "llama-cpp-cpu"
 url = "https://abetlen.github.io/llama-cpp-python/whl/cpu"

@@ -48,7 +48,9 @@ class Settings:
     local_model: str | None = None  # Hugging Face repo id; None = sized to this machine
     local_model_file: str | None = None  # GGUF file inside the repo (llama.cpp only)
     local_context: int | None = None  # tokens; None = the chosen model's default
-    local_gpu_layers: int = -1  # llama.cpp: layers on the GPU if the build has one (-1 = all)
+    # llama.cpp layers on the GPU: -1 = auto (all, if the model was sized for a measured GPU;
+    # otherwise none), or an exact number of layers (0 = CPU only).
+    local_gpu_layers: int = -1
     local_max_tokens: int = 8192
     local_keep_tool_results: int = 6  # newest tool results kept in full when trimming
     compact_at_tokens: int = 150_000  # Claude: summarize the conversation past this size

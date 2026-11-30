@@ -5,7 +5,7 @@ apply to this machine. `find_shell()` asks them in order. A future port adds a m
 line in `FINDERS`; nothing else changes.
 
 Override with the DRAGONFISH_SHELL environment variable: a backend name ("bash",
-"powershell") or the full path to a shell executable.
+"powershell"), a command on PATH ("pwsh"), or the full path to a shell executable.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import functools
 import os
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,7 +56,15 @@ def _from_override(value: str) -> ShellBackend | None:
     from dragonfish.platform.shell import posix_bash, windows_gitbash, windows_powershell
 
     path = Path(value)
-    if path.suffix or os.sep in value or "/" in value:  # a path to an executable
+    is_path = os.sep in value or "/" in value
+    name = value.lower().removesuffix(".exe")
+    if not is_path and name not in ("bash", "powershell"):
+        # A bare command name such as "pwsh" or "pwsh.exe": look it up on PATH.
+        found_on_path = shutil.which(value)
+        if not found_on_path:
+            raise ShellNotFound(f"DRAGONFISH_SHELL={value}: that shell was not found on PATH.")
+        path, is_path = Path(found_on_path), True
+    if is_path:  # a path to an executable
         if not path.is_file():
             raise ShellNotFound(f"DRAGONFISH_SHELL points to {value}, which does not exist.")
         stem = path.stem.lower()
@@ -67,7 +76,7 @@ def _from_override(value: str) -> ShellBackend | None:
         raise ShellNotFound(f"DRAGONFISH_SHELL: unsupported shell {path.name}.")
     for find in _finders():
         found = find()
-        if found and found.name == value.lower():
+        if found and found.name == name:
             return found
     raise ShellNotFound(f"DRAGONFISH_SHELL={value}: that shell was not found on this machine.")
 

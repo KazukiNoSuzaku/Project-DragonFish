@@ -34,10 +34,17 @@ def spawn(argv: list[str], *, background: bool, **popen_kwargs: Any) -> subproce
         argv, **popen_kwargs, **_spawn_kwargs(background=background)
     )
     if sys.platform == "win32" and not background:
-        # Started suspended, so it cannot start children before it is in the job.
-        _jobs.adopt(proc.pid)
-        if not _jobs.resume(proc.pid):
-            proc.kill()
+        # Started suspended, so it cannot start children before it is in the job. If anything
+        # here fails, kill it: a process left suspended would never run or exit.
+        try:
+            _jobs.adopt(proc.pid)
+            resumed = _jobs.resume(proc.pid)
+        except Exception:
+            resumed = False
+        if not resumed:
+            with contextlib.suppress(OSError):
+                proc.kill()
+            _jobs.release(proc.pid)
             raise OSError("could not start the command (resuming the process failed)")
     return proc
 
@@ -139,13 +146,17 @@ class _WindowsJobs:
         if not job:
             return
         process_set_quota, process_terminate = 0x0100, 0x0001
-        handle = k32.OpenProcess(process_set_quota | process_terminate, False, pid)
-        if handle and k32.AssignProcessToJobObject(job, handle):
-            self._handles[pid] = job
-        else:
-            k32.CloseHandle(job)
-        if handle:
-            k32.CloseHandle(handle)
+        handle = None
+        try:
+            handle = k32.OpenProcess(process_set_quota | process_terminate, False, pid)
+            if handle and k32.AssignProcessToJobObject(job, handle):
+                self._handles[pid] = job
+                job = None
+        finally:
+            if job:
+                k32.CloseHandle(job)
+            if handle:
+                k32.CloseHandle(handle)
 
     def resume(self, pid: int) -> bool:
         """Resume a process created suspended (Popen does not keep its thread handle)."""

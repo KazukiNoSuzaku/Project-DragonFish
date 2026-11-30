@@ -5,10 +5,12 @@ Everything here is a table: a new model, size or weights format is a new row, no
 
 from __future__ import annotations
 
+import fnmatch
 from dataclasses import dataclass
 from pathlib import Path
 
 from dragonfish.core.config import Settings
+from dragonfish.providers.base import ProviderError
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,7 @@ class ModelChoice:
     context: int
     size_gb: float | None  # None when unknown (a model the user picked)
     reason: str  # why this model, shown before downloading
+    memory: str | None = None  # the budget it was sized for ("gpu", "cpu", ...); None = user's
 
 
 def pick_tier(budget: str, memory_gb: float) -> str | None:
@@ -90,17 +93,7 @@ def pick_tier(budget: str, memory_gb: float) -> str | None:
 def choose(settings: Settings, fmt: str, budgets: list[tuple[str, float]]) -> ModelChoice:
     """The model to run. `budgets`: (kind, GB) pairs to try in order, e.g. [("gpu", 8)]."""
     if settings.local_model:  # the user chose
-        known = _find_known(settings.local_model)
-        tier_context = TIERS[known[0]].context if known else 32768
-        file = settings.local_model_file or (known[1].file if known else None)
-        return ModelChoice(
-            repo=settings.local_model,
-            file=file,
-            format=fmt,
-            context=settings.local_context or tier_context,
-            size_gb=known[1].size_gb if known else None,
-            reason="chosen in your settings",
-        )
+        return _user_choice(settings, fmt)
     for kind, memory_gb in budgets:
         label = pick_tier(kind, memory_gb)
         if label and fmt in TIERS[label].weights:
@@ -113,6 +106,7 @@ def choose(settings: Settings, fmt: str, budgets: list[tuple[str, float]]) -> Mo
                 context=settings.local_context or TIERS[label].context,
                 size_gb=weights.size_gb,
                 reason=f"picked for {memory_gb:g} GB of {where}",
+                memory=kind,
             )
     smallest = next(t for t in TIERS.values() if fmt in t.weights)
     weights = smallest.weights[fmt]
@@ -126,11 +120,68 @@ def choose(settings: Settings, fmt: str, budgets: list[tuple[str, float]]) -> Mo
     )
 
 
-def _find_known(repo: str) -> tuple[str, Weights] | None:
+def _user_choice(settings: Settings, fmt: str) -> ModelChoice:
+    """The model named in the settings, in the format this engine needs.
+
+    A known model in the other format (e.g. the MLX default on a Windows PC) is swapped for
+    the same size in this engine's format. A repo that is clearly the wrong format is refused
+    here, before anything is downloaded.
+    """
+    repo = settings.local_model or ""
+    known = _find_known(repo)
+    if known:
+        label, weights_fmt, weights = known
+        tier = TIERS[label]
+        if weights_fmt != fmt:
+            if fmt not in tier.weights:
+                raise ProviderError(
+                    f"{repo} is in {weights_fmt.upper()} format, which the {fmt.upper()} engine "
+                    f"on this machine cannot run, and there is no {fmt.upper()} version of the "
+                    f"{label} model. Remove local_model to pick one automatically."
+                )
+            weights = tier.weights[fmt]
+        return ModelChoice(
+            repo=weights.repo,
+            file=settings.local_model_file or weights.file,
+            format=fmt,
+            context=settings.local_context or tier.context,
+            size_gb=weights.size_gb,
+            reason=(
+                "chosen in your settings"
+                if weights.repo == repo
+                else f"the {fmt.upper()} version of {repo}, the format this machine runs"
+            ),
+        )
+    looks = _format_hint(repo)
+    if looks and looks != fmt:
+        raise ProviderError(
+            f"{repo} looks like a {looks.upper()} model, but the engine on this machine needs "
+            f"{fmt.upper()} weights. Choose a {fmt.upper()} repo (or remove local_model)."
+        )
+    return ModelChoice(
+        repo=repo,
+        file=settings.local_model_file,
+        format=fmt,
+        context=settings.local_context or 32768,
+        size_gb=None,
+        reason="chosen in your settings",
+    )
+
+
+def _format_hint(repo: str) -> str | None:
+    name = repo.lower()
+    if "gguf" in name:
+        return "gguf"
+    if "mlx" in name:
+        return "mlx"
+    return None
+
+
+def _find_known(repo: str) -> tuple[str, str, Weights] | None:
     for label, tier in TIERS.items():
-        for weights in tier.weights.values():
+        for fmt, weights in tier.weights.items():
             if weights.repo.lower() == repo.lower():
-                return label, weights
+                return label, fmt, weights
     return None
 
 
@@ -154,11 +205,33 @@ def find_weights(settings: Settings, choice: ModelChoice) -> Path | None:
     return ggufs[0] if ggufs else None
 
 
+def _check_repo(choice: ModelChoice) -> None:
+    """Refuse a repo without the weights this engine needs, by listing its files."""
+    from huggingface_hub import list_repo_files
+
+    files = list_repo_files(choice.repo)
+    if choice.format == "mlx":
+        ok = "config.json" in files and any(f.endswith(".safetensors") for f in files)
+    elif choice.file:
+        ok = choice.file in files
+    else:
+        ok = any(fnmatch.fnmatch(f, DEFAULT_GGUF_PATTERN) for f in files)
+    if not ok:
+        wanted = {
+            "mlx": "MLX weights (config.json and .safetensors files)",
+            "gguf": choice.file or f"a GGUF file matching {DEFAULT_GGUF_PATTERN}",
+        }[choice.format]
+        raise ProviderError(
+            f"{choice.repo} doesn't contain {wanted}, so it can't run on this machine."
+        )
+
+
 def download(settings: Settings, choice: ModelChoice) -> Path:
     """Download (resuming if interrupted) and return the path to load."""
     from huggingface_hub import hf_hub_download, snapshot_download
 
     folder = model_dir(settings, choice.repo)
+    _check_repo(choice)  # before downloading: a wrong-format repo could be many GB
     if choice.format == "gguf" and choice.file:
         hf_hub_download(choice.repo, choice.file, local_dir=str(folder))
     elif choice.format == "gguf":
@@ -167,7 +240,7 @@ def download(settings: Settings, choice: ModelChoice) -> Path:
         snapshot_download(choice.repo, local_dir=str(folder))
     path = find_weights(settings, choice)
     if path is None:
-        raise FileNotFoundError(
+        raise ProviderError(
             f"No model weights found in {choice.repo}"
             + ("" if choice.file else f" matching {DEFAULT_GGUF_PATTERN}")
         )

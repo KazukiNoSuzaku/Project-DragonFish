@@ -32,7 +32,7 @@ _DRIVE_ROOT = r"['\"]?[A-Za-z]:[\\/]?['\"]?"  # C:  C:\  "C:/"
 DENYLIST: list[tuple[re.Pattern[str], str]] = [
     (
         re.compile(
-            r"\brm\s+(-\S+\s+)*(/|~|\$HOME|\$USERPROFILE|\$env:USERPROFILE|/[a-z]|/mnt/[a-z]|"
+            r"\brm\s+(-\S+\s+)*(/|~|\$HOME|\$USERPROFILE|\$env:USERPROFILE|/mnt/[A-Za-z]|"
             r"[A-Za-z]:[\\/]?)/?(\*)?(\s|$|;|&)"
         ),
         "deleting the root, a drive or the home folder",
@@ -86,8 +86,18 @@ DENYLIST: list[tuple[re.Pattern[str], str]] = [
 ]
 
 
+# Only on Windows: Git Bash maps /c (or /C) to the C: drive. Elsewhere /c is just a folder.
+WINDOWS_DENYLIST: list[tuple[re.Pattern[str], str]] = [
+    (
+        re.compile(r"\brm\s+(-\S+\s+)*/[a-z]/?(\*)?(\s|$|;|&)", re.I),
+        "deleting a whole drive",
+    ),
+]
+
+
 def check_denylist(command: str) -> None:
-    for pattern, reason in DENYLIST:
+    patterns = DENYLIST + (WINDOWS_DENYLIST if current().is_windows else [])
+    for pattern, reason in patterns:
         if pattern.search(command):
             raise ToolError(
                 f"Blocked: this command looks like {reason}, which DragonFish never runs. "
@@ -167,26 +177,31 @@ def run_shell(inp: dict[str, Any], ctx: ToolContext) -> ToolResult:
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
-    deadline = time.monotonic() + timeout
-    chunks: list[bytes] = []
-    while True:
-        try:
-            out, _ = proc.communicate(timeout=0.25)
-            chunks.append(out or b"")
-            break
-        except subprocess.TimeoutExpired:
-            if ctx.cancel.is_set():
-                kill_tree(proc)
-                return ToolResult(_decode(proc) + "\n[interrupted by the user]", is_error=True)
-            if time.monotonic() > deadline:
-                kill_tree(proc)
-                partial = _decode(proc)
-                return ToolResult(
-                    f"{partial}\n[timed out after {timeout}s and was stopped. For programs that "
-                    "keep running (servers, GUIs) use background: true]",
-                    is_error=True,
-                )
-    release(proc)
+    try:
+        deadline = time.monotonic() + timeout
+        chunks: list[bytes] = []
+        while True:
+            try:
+                out, _ = proc.communicate(timeout=0.25)
+                chunks.append(out or b"")
+                break
+            except subprocess.TimeoutExpired:
+                if ctx.cancel.is_set():
+                    kill_tree(proc)
+                    return ToolResult(_decode(proc) + "\n[interrupted by the user]", is_error=True)
+                if time.monotonic() > deadline:
+                    kill_tree(proc)
+                    partial = _decode(proc)
+                    return ToolResult(
+                        f"{partial}\n[timed out after {timeout}s and was stopped. For programs "
+                        "that keep running (servers, GUIs) use background: true]",
+                        is_error=True,
+                    )
+    except BaseException:  # e.g. Ctrl+C in the CLI: don't leave the command running
+        kill_tree(proc)
+        raise
+    finally:
+        release(proc)  # frees the Windows job handle on every path (a no-op elsewhere)
     output = b"".join(chunks).decode("utf-8", errors="replace").rstrip()
     code = proc.returncode
     text = f"{output}\n[exit code {code}]" if output else f"[exit code {code}, no output]"

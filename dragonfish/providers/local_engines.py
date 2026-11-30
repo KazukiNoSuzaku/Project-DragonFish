@@ -97,6 +97,11 @@ def select_engine(settings: Settings) -> Engine:
     info = current()
     if settings.local_engine != "auto":
         engine = next(e for e in ENGINES if e.name == settings.local_engine)
+        if engine.name == "llamacpp" and info.is_apple_silicon:
+            raise ProviderError(
+                "The llama.cpp engine is not installed on Apple Silicon Macs: DragonFish uses "
+                'MLX here. Set local_engine = "auto" (or "mlx") in ~/.dragonfish/config.toml.'
+            )
         if not engine.runs_here(info):
             raise ProviderError(f"The {engine.name} engine does not run on this machine.")
         if not engine.installed():
@@ -118,20 +123,44 @@ def start_local(
     Returns the provider and the settings with the model choice filled in.
     """
     engine = select_engine(settings)
-    choice = local_models.choose(settings, engine.weights_format, engine.budgets(current()))
+    budgets = engine.budgets(current())
+    choice = local_models.choose(settings, engine.weights_format, budgets)
     settings = replace(
         settings,
         local_engine=engine.name,
         local_model=choice.repo,
         local_model_file=choice.file,
         local_context=choice.context,
+        local_gpu_layers=gpu_layers(settings, choice, budgets),
     )
-    path = local_models.find_weights(settings, choice)
-    if path is None:
-        if not confirm_download(choice, local_models.model_dir(settings, choice.repo)):
-            raise ProviderError("Local model not downloaded.")
-        path = local_models.download(settings, choice)
-    provider_class = engine.provider()
-    status = loading or (lambda _message: nullcontext())
-    with status(f"Loading {settings.display_model} into memory…"):
-        return provider_class(settings, path), settings
+    try:
+        path = local_models.find_weights(settings, choice)
+        if path is None:
+            if not confirm_download(choice, local_models.model_dir(settings, choice.repo)):
+                raise ProviderError("Local model not downloaded.")
+            path = local_models.download(settings, choice)
+        provider_class = engine.provider()
+        status = loading or (lambda _message: nullcontext())
+        with status(f"Loading {settings.display_model} into memory…"):
+            return provider_class(settings, path), settings
+    except ProviderError:
+        raise
+    except Exception as exc:  # network, missing chat template, load failure: say what broke
+        raise ProviderError(
+            f"Could not start {settings.display_model}: {type(exc).__name__}: {exc}"
+        ) from exc
+
+
+def gpu_layers(settings: Settings, choice: ModelChoice, budgets: list[tuple[str, float]]) -> int:
+    """llama.cpp layers to put on the GPU.
+
+    "auto" (-1) offloads everything only when the model was sized for a GPU whose memory was
+    measured. A model sized for RAM stays on the CPU: the GPU (an integrated or non-NVIDIA one,
+    whose memory is not measured) may be far too small. Set local_gpu_layers to override.
+    """
+    if settings.local_gpu_layers != -1:
+        return settings.local_gpu_layers
+    sized_for_gpu = choice.memory == "gpu" or (
+        choice.memory is None and any(kind == "gpu" for kind, _ in budgets)
+    )
+    return -1 if sized_for_gpu else 0

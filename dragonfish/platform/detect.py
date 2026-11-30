@@ -87,13 +87,31 @@ def nvidia_vram_gb() -> float:
 
 
 def is_store_stub(path: str | Path) -> bool:
-    """True for Windows' app-execution aliases in WindowsApps (python3.exe, bash.exe, ...).
+    """True for Windows' app-execution aliases in WindowsApps that don't really run anything.
 
-    They exist on a fresh Windows install but only open the Microsoft Store or WSL, so a
-    command found there is not really installed for our purposes.
+    On a fresh Windows install, WindowsApps holds python.exe/python3.exe aliases that only
+    open the Microsoft Store, and bash.exe that starts WSL. But Python installed from the
+    Store runs through the same folder, so a Python found there is tried before it is
+    rejected. Anything else in WindowsApps (bash.exe: WSL) is never used.
     """
     parts = {p.lower() for p in Path(path).parts}
-    return "windowsapps" in parts
+    if "windowsapps" not in parts:
+        return False
+    if Path(path).stem.lower().startswith("python"):
+        return not _runs(str(path))
+    return True
+
+
+@functools.cache
+def _runs(executable: str) -> bool:
+    """Does `executable --version` work? (A Store stub fails or prints nothing.)"""
+    try:
+        result = subprocess.run(
+            [executable, "--version"], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0 and bool((result.stdout + result.stderr).strip())
 
 
 def to_native_path(path: str) -> str:
@@ -107,4 +125,11 @@ def to_native_path(path: str) -> str:
     match = re.match(r"^/(?:mnt/)?([a-zA-Z])(/.*)?$", path)
     if not match:
         return path
-    return f"{match.group(1).upper()}:{match.group(2) or '/'}"
+    drive = f"{match.group(1).upper()}:"
+    if not _drive_exists(drive):  # e.g. "/d/main.py" meaning a folder named d, not D:
+        return path
+    return f"{drive}{match.group(2) or '/'}"
+
+
+def _drive_exists(drive: str) -> bool:
+    return Path(f"{drive}/").exists()
