@@ -11,11 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from dragonfish import __version__
 from dragonfish.core.config import Settings
 from dragonfish.core.events import PermissionRequest, TextDelta
 from dragonfish.providers.mock import MockProvider, mock_turn
 from dragonfish.server.app import Backend, allowed_origin, create_app
-from dragonfish.server.protocol import encode_event, event_kind, transcript
+from dragonfish.server.protocol import PROTOCOL_VERSION, encode_event, event_kind, transcript
 
 TOKEN = "test-token"
 
@@ -130,6 +131,11 @@ def test_hello_returns_state_and_sessions(ws_dir, tmp_path):
         sessions = ws.receive_json()
     assert state["type"] == "state" and state["workspace"] == str(ws_dir)
     assert state["mode"] == "ask" and state["transcript"] == []
+    # The app checks these to tell an engine that is too old for it.
+    assert state["version"] == __version__ and state["protocol"] == PROTOCOL_VERSION
+    machine = state["machine"]
+    assert {"os", "model_reason", "models_dir", "gpu", "shell"} <= set(machine)
+    assert {"name", "offload", "in_use", "cuda_hint"} <= set(machine["gpu"])
     assert sessions["type"] == "sessions" and sessions["sessions"] == []
 
 

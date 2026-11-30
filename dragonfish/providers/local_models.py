@@ -6,8 +6,13 @@ Everything here is a table: a new model, size or weights format is a new row, no
 from __future__ import annotations
 
 import fnmatch
+import io
+import shutil
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from dragonfish.core.config import Settings
 from dragonfish.providers.base import ProviderError
@@ -189,7 +194,7 @@ def _find_known(repo: str) -> tuple[str, str, Weights] | None:
 
 
 def model_dir(settings: Settings, repo: str) -> Path:
-    return settings.data_dir / "models" / repo.split("/")[-1]
+    return settings.models_root / repo.split("/")[-1]
 
 
 def find_weights(settings: Settings, choice: ModelChoice) -> Path | None:
@@ -226,18 +231,77 @@ def _check_repo(choice: ModelChoice) -> None:
         )
 
 
-def download(settings: Settings, choice: ModelChoice) -> Path:
+SPACE_MARGIN_GB = 0.5  # left free after a download, so the PC itself does not run out
+
+# Download progress: (bytes or files done, total or None, unit "B" or "files").
+Progress = Callable[[int, int | None, str], None]
+
+
+def check_free_space(settings: Settings, choice: ModelChoice) -> None:
+    """Refuse a download that will not fit, before fetching anything."""
+    if not choice.size_gb:
+        return  # unknown size (a model the user named): let the download try
+    folder = model_dir(settings, choice.repo)
+    existing = next((p for p in (folder, *folder.parents) if p.exists()), None)
+    if existing is None:
+        return
+    free_gb = shutil.disk_usage(existing).free / 1024**3
+    # An interrupted download resumes, so the part already on disk is not needed again.
+    partial_gb = sum(p.stat().st_size for p in folder.rglob("*.incomplete")) / 1024**3
+    needed_gb = choice.size_gb - partial_gb + SPACE_MARGIN_GB
+    if free_gb < needed_gb:
+        drive = existing.anchor or str(existing)
+        raise ProviderError(
+            f"Not enough disk space for {choice.file or choice.repo}: it needs about "
+            f"{needed_gb:.1f} GB and {drive} has {free_gb:.1f} GB free. Free some space, or "
+            "choose another models folder (Settings in the desktop app, --models-dir in the CLI)."
+        )
+
+
+def _progress_bar(report: Progress) -> type:
+    """A tqdm class for huggingface_hub that forwards progress to `report` (at most 4x/s)."""
+    from huggingface_hub.utils import tqdm as hf_tqdm
+
+    class ProgressBar(hf_tqdm):  # type: ignore[misc, valid-type]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            kwargs["disable"] = False  # report even when progress bars are switched off
+            kwargs["file"] = io.StringIO()  # nothing drawn: the report is the output
+            super().__init__(*args, **kwargs)
+            self._last = 0.0
+            self._send()
+
+        def _send(self) -> None:
+            unit = "B" if self.unit == "B" else "files"
+            total = int(self.total) if self.total else None
+            report(int(self.n), total, unit)
+
+        def update(self, n: float | None = 1) -> bool | None:
+            result = super().update(n)
+            now = time.monotonic()
+            if now - self._last >= 0.25 or (self.total and self.n >= self.total):
+                self._last = now
+                self._send()
+            return result
+
+    return ProgressBar
+
+
+def download(settings: Settings, choice: ModelChoice, progress: Progress | None = None) -> Path:
     """Download (resuming if interrupted) and return the path to load."""
     from huggingface_hub import hf_hub_download, snapshot_download
 
     folder = model_dir(settings, choice.repo)
+    check_free_space(settings, choice)
     _check_repo(choice)  # before downloading: a wrong-format repo could be many GB
+    extra: dict[str, Any] = {"tqdm_class": _progress_bar(progress)} if progress else {}
     if choice.format == "gguf" and choice.file:
-        hf_hub_download(choice.repo, choice.file, local_dir=str(folder))
+        hf_hub_download(choice.repo, choice.file, local_dir=str(folder), **extra)
     elif choice.format == "gguf":
-        snapshot_download(choice.repo, local_dir=str(folder), allow_patterns=[DEFAULT_GGUF_PATTERN])
+        snapshot_download(
+            choice.repo, local_dir=str(folder), allow_patterns=[DEFAULT_GGUF_PATTERN], **extra
+        )
     else:
-        snapshot_download(choice.repo, local_dir=str(folder))
+        snapshot_download(choice.repo, local_dir=str(folder), **extra)
     path = find_weights(settings, choice)
     if path is None:
         raise ProviderError(

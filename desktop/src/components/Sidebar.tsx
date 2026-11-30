@@ -1,4 +1,5 @@
 import type { SessionMeta } from "../protocol";
+import { shortcut } from "../platform";
 import { Logo } from "./Logo";
 
 function ago(iso: string): string {
@@ -78,7 +79,7 @@ export function Sidebar(props: Props) {
           <span className="workspace-name">{workspace ? folderName(workspace) : "Open folder…"}</span>
           <span className="workspace-change">change</span>
         </button>
-        <button className="gear" onClick={props.onSettings} title="Settings (⌘,)" aria-label="Settings">
+        <button className="gear" onClick={props.onSettings} title={`Settings (${shortcut(",")})`} aria-label="Settings">
           ⚙
         </button>
       </div>

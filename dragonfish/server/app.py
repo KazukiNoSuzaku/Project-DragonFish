@@ -23,6 +23,7 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
+from dragonfish import __version__
 from dragonfish.core.agent import Agent
 from dragonfish.core.config import (
     DEFAULT_LOCAL_CONTEXT,
@@ -35,7 +36,8 @@ from dragonfish.core.memory import project_memory_path, user_memory_path
 from dragonfish.core.permissions import PermissionGate
 from dragonfish.core.sessions import SessionBinding, SessionStore
 from dragonfish.providers.base import Provider
-from dragonfish.server.protocol import encode_event, transcript
+from dragonfish.server.machine import machine_info
+from dragonfish.server.protocol import PROTOCOL_VERSION, encode_event, transcript
 from dragonfish.tools import default_tools
 from dragonfish.tools.base import Tool, ToolError
 from dragonfish.tools.fs import SKIP_DIRS, make_diff, resolve_in_workspace
@@ -80,6 +82,7 @@ class Backend:
         self._cancel = threading.Event()
         self._answers: dict[str, asyncio.Future[PermissionAnswer]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._machine: dict[str, Any] | None = None  # probed once, on first use
 
     def _make_agent(self) -> Agent:
         agent = Agent(
@@ -102,6 +105,9 @@ class Backend:
         s = self.settings
         return {
             "type": "state",
+            "version": __version__,
+            "protocol": PROTOCOL_VERSION,
+            "machine": self.machine(),
             "model": s.display_model,
             "provider": s.provider,
             "effort": s.effort,
@@ -115,6 +121,11 @@ class Backend:
             "session": asdict(self.binding.meta),
             "transcript": transcript(self.agent.archived + self.agent.messages),
         }
+
+    def machine(self) -> dict[str, Any]:
+        if self._machine is None:
+            self._machine = machine_info(self.settings)
+        return self._machine
 
     def sessions(self) -> dict[str, Any]:
         metas = self.store.list(self.settings.workspace)

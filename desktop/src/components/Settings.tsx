@@ -2,7 +2,8 @@
 // Saved by the Electron main process; saving restarts the backend and keeps the conversation.
 
 import { useEffect, useState } from "react";
-import type { AppSettings, Appearance, Mode, SettingsInfo } from "../protocol";
+import { IS_MAC } from "../platform";
+import type { AppInfo, AppSettings, Appearance, MachineInfo, Mode, SettingsInfo } from "../protocol";
 import { isAppearance, savedAppearance, setAppearance, THEMES } from "../theme";
 import { Logo } from "./Logo";
 
@@ -21,16 +22,22 @@ const CUSTOM = "custom";
 
 interface Props {
   busy: boolean;
+  machine: MachineInfo | null; // from the running engine: model reason, GPU
+  model: string | null; // the model running now, e.g. "Qwen3.5-4B (local)"
+  appInfo: AppInfo | null;
   onClose: () => void;
   onSave: (settings: AppSettings) => Promise<string | null>;
+  onRestartEngine: () => void;
 }
 
-export function Settings({ busy, onClose, onSave }: Props) {
+export function Settings({ busy, machine, model: running, appInfo, onClose, onSave, onRestartEngine }: Props) {
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [draft, setDraft] = useState<AppSettings | null>(null);
   const [choice, setChoice] = useState<string>("");
   const [customId, setCustomId] = useState("");
-  const [customDownloaded, setCustomDownloaded] = useState<boolean | null>(null);
+  const [downloaded, setDownloaded] = useState<boolean | null>(null); // the chosen model, in the chosen folder
+  const [freeGb, setFreeGb] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [appearance, setAppearanceState] = useState<Appearance>(savedAppearance());
@@ -43,6 +50,7 @@ export function Settings({ busy, onClose, onSave }: Props) {
       const preset = result.presets.some((p) => p.id === result.settings.model);
       setChoice(preset ? result.settings.model : CUSTOM);
       if (!preset) setCustomId(result.settings.model);
+      setFreeGb(result.freeSpaceGb);
     });
   }, []);
 
@@ -53,11 +61,12 @@ export function Settings({ busy, onClose, onSave }: Props) {
   }, [onClose]);
 
   const model = choice === CUSTOM ? customId.trim() : choice;
+  const modelsDir = draft?.modelsDir ?? null;
   useEffect(() => {
-    if (choice !== CUSTOM || !model) return setCustomDownloaded(null);
-    const id = setTimeout(() => window.dragonfish?.isDownloaded(model).then(setCustomDownloaded), 250);
+    if (!model || model === "auto") return setDownloaded(null);
+    const id = setTimeout(() => window.dragonfish?.isDownloaded(model, modelsDir).then(setDownloaded), 250);
     return () => clearTimeout(id);
-  }, [choice, model]);
+  }, [model, modelsDir]);
 
   if (!info || !draft) {
     return (
@@ -72,7 +81,26 @@ export function Settings({ busy, onClose, onSave }: Props) {
   const next: AppSettings = { ...draft, model };
   const changed = JSON.stringify(next) !== JSON.stringify(info.settings);
   const preset = info.presets.find((p) => p.id === model);
-  const needsDownload = preset ? !preset.downloaded : customDownloaded === false;
+  const needsDownload = downloaded === false;
+  const folder = draft.modelsDir ?? info.defaultModelsDir;
+  const gpu = machine?.gpu;
+
+  const chooseFolder = async () => {
+    const picked = await window.dragonfish?.pickModelsDir();
+    if (!picked) return;
+    setDraft({ ...draft, modelsDir: picked.dir === info.defaultModelsDir ? null : picked.dir });
+    setFreeGb(picked.freeSpaceGb);
+  };
+  const useDefaultFolder = async () => {
+    setDraft({ ...draft, modelsDir: null });
+    setFreeGb((await window.dragonfish?.freeSpace(info.defaultModelsDir)) ?? null);
+  };
+  const copyCuda = async () => {
+    if (!appInfo?.cudaCommand) return;
+    await window.dragonfish?.copyText(appInfo.cudaCommand);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   const save = async () => {
     setSaving(true);
@@ -137,7 +165,7 @@ export function Settings({ busy, onClose, onSave }: Props) {
 
         <section>
           <h3>Model</h3>
-          <p className="settings-help">Runs on your Mac with MLX. A model is downloaded the first time you use it.</p>
+          <p className="settings-help">{appInfo?.modelHelp ?? "A model is downloaded the first time you use it."}</p>
           <div className="choice-list">
             {info.presets.map((p) => (
               <label key={p.id} className={`choice ${choice === p.id ? "selected" : ""}`}>
@@ -146,9 +174,16 @@ export function Settings({ busy, onClose, onSave }: Props) {
                   <div className="choice-title">
                     {p.label}
                     {p.id === info.defaults.model && <span className="tag">default</span>}
-                    <span className={`tag ${p.downloaded ? "ok" : ""}`}>{p.downloaded ? "downloaded" : p.size}</span>
+                    {p.id !== "auto" && (
+                      <span className={`tag ${p.downloaded ? "ok" : ""}`}>{p.downloaded ? "downloaded" : p.size}</span>
+                    )}
                   </div>
                   <div className="choice-note">{p.note}</div>
+                  {p.id === "auto" && info.settings.model === "auto" && running && machine?.model_reason && (
+                    <div className="choice-note">
+                      Now running <b>{running.replace(" (local)", "")}</b>, {machine.model_reason}.
+                    </div>
+                  )}
                 </div>
               </label>
             ))}
@@ -156,16 +191,14 @@ export function Settings({ busy, onClose, onSave }: Props) {
               <input type="radio" name="model" checked={choice === CUSTOM} onChange={() => setChoice(CUSTOM)} />
               <div className="grow">
                 <div className="choice-title">
-                  Other MLX model
-                  {choice === CUSTOM && customDownloaded !== null && (
-                    <span className={`tag ${customDownloaded ? "ok" : ""}`}>
-                      {customDownloaded ? "downloaded" : "not downloaded"}
-                    </span>
+                  {IS_MAC ? "Other MLX model" : "Other GGUF model"}
+                  {choice === CUSTOM && downloaded !== null && (
+                    <span className={`tag ${downloaded ? "ok" : ""}`}>{downloaded ? "downloaded" : "not downloaded"}</span>
                   )}
                 </div>
                 <input
                   className="text-input"
-                  placeholder="mlx-community/…"
+                  placeholder={IS_MAC ? "mlx-community/…" : "unsloth/…-GGUF"}
                   value={customId}
                   spellCheck={false}
                   onFocus={() => setChoice(CUSTOM)}
@@ -176,6 +209,54 @@ export function Settings({ busy, onClose, onSave }: Props) {
             </label>
           </div>
         </section>
+
+        <section>
+          <h3>Models folder</h3>
+          <div className="folder-row">
+            <code className="folder-path">{folder}</code>
+            <button className="btn small" onClick={chooseFolder}>
+              Change…
+            </button>
+            {draft.modelsDir && (
+              <button className="btn small" onClick={useDefaultFolder}>
+                Use default
+              </button>
+            )}
+          </div>
+          <p className="settings-help">
+            {freeGb !== null ? `${freeGb} GB free on this drive. ` : ""}Models take 0.5–6 GB each. Pick a folder on
+            another drive if this one is nearly full. Models already downloaded are not moved.
+          </p>
+        </section>
+
+        {gpu && !IS_MAC && (
+          <section>
+            <h3>Graphics card</h3>
+            <p className="settings-help">
+              {gpu.name
+                ? `${gpu.name}${gpu.vram_gb ? ` (${gpu.vram_gb} GB)` : ""} found. `
+                : "No NVIDIA graphics card found. "}
+              {gpu.in_use ? "The model runs on it." : "The model runs on the processor (CPU)."}
+            </p>
+            {gpu.cuda_hint && appInfo?.cudaCommand && (
+              <>
+                <p className="settings-help">
+                  The installed engine can&apos;t use the graphics card. Replies get several times faster with the CUDA
+                  build: run this in your Project-DragonFish folder, then restart the engine.
+                </p>
+                <div className="setup-command">
+                  <code>{appInfo.cudaCommand}</code>
+                  <button className="btn small" onClick={copyCuda}>
+                    {copied ? "Copied" : "Copy"}
+                  </button>
+                </div>
+                <button className="btn small" disabled={busy} onClick={onRestartEngine}>
+                  Restart engine
+                </button>
+              </>
+            )}
+          </section>
+        )}
 
         <section>
           <h3>Reasoning</h3>
@@ -210,7 +291,7 @@ export function Settings({ busy, onClose, onSave }: Props) {
         {needsDownload && changed && (
           <div className="settings-warning">
             This model is not downloaded yet. Saving starts the download{preset ? ` (${preset.size})` : ""} into{" "}
-            <code>{info.modelsDir}</code>.
+            <code>{folder}</code>.
           </div>
         )}
         {error && <div className="settings-error">{error}</div>}

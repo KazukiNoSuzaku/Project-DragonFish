@@ -361,7 +361,7 @@ def test_start_up_failures_become_provider_errors(monkeypatch, tmp_path):
     from dragonfish.providers import local_engines
     from dragonfish.providers.base import ProviderError
 
-    def broken_download(settings, choice):
+    def broken_download(settings, choice, progress=None):
         raise ConnectionError("network unreachable")
 
     engine = local_engines.Engine(
