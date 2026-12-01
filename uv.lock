@@ -1,5 +1,5 @@
 version = 1
-revision = 2
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -216,7 +216,7 @@ dev = [
 requires-dist = [
     { name = "anthropic", specifier = ">=1.0" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "huggingface-hub", marker = "extra == 'local'", specifier = ">=0.30" },
+    { name = "huggingface-hub", marker = "extra == 'local'", specifier = ">=1.1.0" },
     { name = "jinja2", marker = "extra == 'local'", specifier = ">=3.1" },
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "llama-cpp-python", marker = "(platform_machine != 'arm64' and sys_platform == 'darwin' and extra == 'local') or (sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'local')", specifier = ">=0.3.36,<0.3.37" },
@@ -756,6 +756,7 @@ dependencies = [
     { name = "typing-extensions", marker = "sys_platform == 'win32'" },
 ]
 wheels = [
+    { url = "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-pyemscripten_2026_0_wasm32.whl", hash = "sha256:0d98eccea097f9e805c43da04997e242d1b6537135efb421d931bbf7883805bc" },
     { url = "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-win_amd64.whl", hash = "sha256:ae5e88a2cf464e5a2dde7c8898c2d5c71cc24d03cac6396bf7509456bde0b9fb" },
 ]
 

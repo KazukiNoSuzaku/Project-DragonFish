@@ -3,13 +3,14 @@
 const { execFile } = require("node:child_process");
 const os = require("node:os");
 const path = require("node:path");
-const { AUTO_MODEL } = require("./shared.cjs");
+const { AUTO_MODEL, GGUF_PRESETS } = require("./shared.cjs");
 
 const home = os.homedir();
 const TITLE_BAR_HEIGHT = 36; // the custom title bar in the page (TitleBar.tsx) is this tall
 
 module.exports = {
   name: "win32",
+  weightsFormat: "gguf", // the engine here is llama.cpp
 
   // Where `uv tool install` puts dragonfish.exe (uv's default tool bin folder on Windows).
   cliCandidates: () => [path.join(home, ".local", "bin", "dragonfish.exe")],
@@ -33,37 +34,7 @@ module.exports = {
   // electron-updater with the per-user NSIS installer: no admin rights needed.
   autoUpdate: true,
 
-  modelPresets: [
-    AUTO_MODEL,
-    {
-      id: "unsloth/Qwen3.5-9B-GGUF",
-      file: "Qwen3.5-9B-Q4_K_M.gguf",
-      label: "Qwen3.5 9B",
-      size: "5.7 GB",
-      note: "Best results. Needs an NVIDIA GPU with 8 GB, or 16 GB of RAM (slow on CPU).",
-    },
-    {
-      id: "unsloth/Qwen3.5-4B-GGUF",
-      file: "Qwen3.5-4B-Q4_K_M.gguf",
-      label: "Qwen3.5 4B",
-      size: "2.7 GB",
-      note: "Good balance. For 12 GB of RAM or a 4 GB GPU.",
-    },
-    {
-      id: "unsloth/Qwen3.5-2B-GGUF",
-      file: "Qwen3.5-2B-Q4_K_M.gguf",
-      label: "Qwen3.5 2B",
-      size: "1.3 GB",
-      note: "Light. For 8 GB of RAM.",
-    },
-    {
-      id: "unsloth/Qwen3.5-0.8B-GGUF",
-      file: "Qwen3.5-0.8B-Q4_K_M.gguf",
-      label: "Qwen3.5 0.8B",
-      size: "0.5 GB",
-      note: "Smallest and fastest; simple tasks only. For 4 GB PCs.",
-    },
-  ],
+  modelPresets: [AUTO_MODEL, ...GGUF_PRESETS],
   modelHelp: "Runs on this PC with llama.cpp. A model is downloaded the first time you use it.",
 
   // Shown on the setup screen, in PowerShell. The CLI is installed from a Git checkout.

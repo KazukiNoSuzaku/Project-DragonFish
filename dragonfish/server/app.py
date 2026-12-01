@@ -34,7 +34,7 @@ from dragonfish.core.config import (
 from dragonfish.core.events import AgentNotice, PermissionAnswer, PermissionRequest, TurnFinished
 from dragonfish.core.memory import project_memory_path, user_memory_path
 from dragonfish.core.permissions import PermissionGate
-from dragonfish.core.sessions import SessionBinding, SessionStore
+from dragonfish.core.sessions import SessionBinding, SessionStore, save_problem_message
 from dragonfish.providers.base import Provider
 from dragonfish.server.machine import machine_info
 from dragonfish.server.protocol import PROTOCOL_VERSION, encode_event, transcript
@@ -74,6 +74,7 @@ class Backend:
         self.gate = PermissionGate(settings.permission_mode)
         self.agent = self._make_agent()
         self.binding = SessionBinding(self.store, self.agent)
+        self.binding.on_save_problem = self._save_problem
         if resume:  # e.g. the app restarted the backend after a settings change
             with contextlib.suppress(KeyError):
                 self.binding.resume(resume)
@@ -94,6 +95,10 @@ class Backend:
             ask_permission=self._ask_permission,
         )
         return agent
+
+    def _save_problem(self, error: OSError | None) -> None:
+        level, text = save_problem_message(error)
+        self.send(encode_event(AgentNotice(level, text)))  # type: ignore[arg-type]
 
     @property
     def busy(self) -> bool:

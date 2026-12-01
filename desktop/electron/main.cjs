@@ -118,7 +118,7 @@ function modelsDir(settings = currentSettings()) {
 
 function presetDownloaded(modelId, settings = currentSettings()) {
   const preset = MODEL_PRESETS.find((p) => p.id === modelId) || { id: modelId };
-  return modelId !== "auto" && isDownloaded(modelsDir(settings), preset);
+  return modelId !== "auto" && isDownloaded(modelsDir(settings), preset, platform.weightsFormat);
 }
 
 function currentSettings() {

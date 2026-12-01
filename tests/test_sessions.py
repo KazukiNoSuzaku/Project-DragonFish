@@ -120,3 +120,39 @@ def test_other_errors_are_not_retried(tmp_path, monkeypatch):
     with pytest.raises(FileNotFoundError):
         files.read_text(tmp_path / "nope", delay=0)
     assert len(calls) == 1
+
+
+def test_save_problems_are_reported_once_and_on_recovery(tmp_path, monkeypatch):
+    from dragonfish.core.agent import Agent
+    from dragonfish.core.config import Settings
+    from dragonfish.core.permissions import PermissionGate
+    from dragonfish.core.sessions import save_problem_message
+    from dragonfish.providers.mock import MockProvider, mock_turn
+    from dragonfish.tools.registry import Registry
+
+    settings = Settings(workspace=tmp_path, data_dir=tmp_path / "home")
+    agent = Agent(
+        MockProvider([mock_turn("one"), mock_turn("two")]),
+        Registry([]),
+        PermissionGate("ask"),
+        settings,
+        "sys",
+    )
+    binding = SessionBinding(SessionStore(settings.data_dir), agent)
+    reports: list[OSError | None] = []
+    binding.on_save_problem = reports.append
+    real_save = binding.store.save
+
+    def disk_full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(binding.store, "save", disk_full)
+    list(agent.run("first"))  # several failed saves in this turn...
+    assert len(reports) == 1 and isinstance(reports[0], OSError)  # ...reported once
+    level, text = save_problem_message(reports[0])
+    assert level == "warning" and "No space left on device" in text
+
+    monkeypatch.setattr(binding.store, "save", real_save)
+    list(agent.run("second"))
+    assert reports[-1] is None and len(reports) == 2  # saving works again: said once
+    assert binding.last_save_error is None

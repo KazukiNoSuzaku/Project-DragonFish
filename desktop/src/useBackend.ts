@@ -288,8 +288,17 @@ export function useBackend() {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
   }, []);
 
+  // Each connect() takes a number; an attempt that is no longer the latest drops its result.
+  // Without this, two reconnects at once (e.g. Locate plus the restart event) both open a
+  // socket and every message arrives twice, and a cancelled download's "engine stopped"
+  // error replaces the "Download cancelled" message.
+  const attempt = useRef(0);
+
   const connect = useCallback(async () => {
-    socket.current?.close();
+    const mine = ++attempt.current;
+    const previous = socket.current;
+    socket.current = null; // closing it is expected, not "lost connection"
+    previous?.close();
     dispatch({ type: "connection", connection: "connecting" });
     const bridge = window.dragonfish;
     if (!bridge) {
@@ -297,6 +306,7 @@ export function useBackend() {
       return;
     }
     const info = await bridge.getBackend();
+    if (mine !== attempt.current) return; // superseded or cancelled meanwhile
     if (info.error) {
       dispatch({ type: "connection", connection: info.kind ?? "error", error: info.error });
       return;
@@ -308,7 +318,10 @@ export function useBackend() {
       ws.send(JSON.stringify({ type: "hello" }));
       ws.send(JSON.stringify({ type: "list_files" }));
     };
-    ws.onmessage = (e) => dispatch({ type: "server", message: JSON.parse(e.data) as ServerMessage });
+    ws.onmessage = (e) => {
+      if (socket.current !== ws) return; // a socket that has been replaced
+      dispatch({ type: "server", message: JSON.parse(e.data) as ServerMessage });
+    };
     ws.onclose = () => {
       if (socket.current === ws) {
         dispatch({ type: "connection", connection: "error", error: "Lost connection to the backend." });
@@ -376,14 +389,13 @@ export function useBackend() {
       connect();
     },
     async locateCli() {
-      const result = await window.dragonfish?.locateCli();
-      if (result?.ok) {
-        dispatch({ type: "connection", connection: "starting" });
-        connect();
-      }
+      // On success the main process restarts the backend and sends backend:restarted, whose
+      // handler reconnects. Connecting here as well would open a second socket.
+      await window.dragonfish?.locateCli();
     },
     /** Cancel a model download: stop the engine. The partial file is kept and resumed later. */
     async cancelDownload() {
+      attempt.current++; // the pending connect will see the engine stop: ignore its error
       await window.dragonfish?.stopBackend();
       dispatch({
         type: "connection",

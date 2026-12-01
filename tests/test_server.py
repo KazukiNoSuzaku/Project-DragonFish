@@ -297,3 +297,18 @@ def test_backend_resumes_a_session_on_restart(ws_dir, tmp_path):
     # An unknown id (e.g. a conversation that was never saved) starts fresh instead of failing.
     fresh = Backend(settings, MockProvider([]), resume="does-not-exist")
     assert fresh.state()["transcript"] == []
+
+
+def test_failed_saves_are_shown_in_the_chat(ws_dir, tmp_path, monkeypatch):
+    client, backend = make_client(ws_dir, tmp_path, [mock_turn("ok")])
+
+    def disk_full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(backend.store, "save", disk_full)
+    with client.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.send_json({"type": "send_message", "text": "hi"})
+        notice, _ = receive_until(ws, is_event("agent_notice"))
+        receive_until(ws, is_event("turn_finished"))
+    assert notice["event"]["level"] == "warning"
+    assert "can't be saved" in notice["event"]["message"]

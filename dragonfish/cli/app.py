@@ -24,7 +24,7 @@ from dragonfish.cli.banner import banner
 from dragonfish.cli.render import Renderer, diff_view, short_args
 from dragonfish.core.agent import Agent
 from dragonfish.core.events import AgentEvent, PermissionAnswer, PermissionRequest
-from dragonfish.core.sessions import LoadedSession, SessionBinding
+from dragonfish.core.sessions import LoadedSession, SessionBinding, save_problem_message
 from dragonfish.tools.base import ToolError
 from dragonfish.tools.fs import make_diff, resolve_in_workspace
 
@@ -47,6 +47,11 @@ class App:
         self.agent = agent
         self.sessions = sessions
         self.console = console or Console(highlight=False)
+        self._save_notes: list[tuple[str, str]] = []  # shown after the turn, not mid-render
+        if sessions is not None:
+            sessions.on_save_problem = lambda error: self._save_notes.append(
+                save_problem_message(error)
+            )
         self.renderer = Renderer(self.console)
         self._events: queue.Queue[Any] = queue.Queue()
         agent.ask_permission = self._ask_from_worker
@@ -172,6 +177,10 @@ class App:
             self.renderer.handle(item)
         self.renderer.end_turn()
         worker.join(timeout=1)
+        for level, text in self._save_notes:
+            color = theme.ATTENTION if level == "warning" else theme.MUTED
+            self.console.print(Text(f"  {text}", style=color))
+        self._save_notes.clear()
 
     def _work(
         self, start: Callable[[threading.Event], Iterator[AgentEvent]], cancel: threading.Event

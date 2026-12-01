@@ -12,6 +12,7 @@ import json
 import os
 import secrets
 import tempfile
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -143,6 +144,19 @@ class SessionStore:
         self.path(session_id).unlink(missing_ok=True)
 
 
+def save_problem_message(error: OSError | None) -> tuple[str, str]:
+    """(level, text) telling the user that saving failed, or that it works again."""
+    if error is None:
+        return "info", "Saving works again; this conversation is saved."
+    reason = error.strerror or str(error)
+    return (
+        "warning",
+        f"This conversation can't be saved ({reason}). DragonFish keeps working, but if you "
+        "close it now the conversation is lost. Free up disk space or check the "
+        "~/.dragonfish folder.",
+    )
+
+
 class SessionBinding:
     """Connects an Agent to the store: saves after every change, switches sessions."""
 
@@ -151,6 +165,9 @@ class SessionBinding:
         self.agent = agent
         self.meta = store.new(agent.settings.workspace, agent.settings.display_model)
         self.last_save_error: OSError | None = None  # set when an automatic save failed
+        # Called once when automatic saving starts failing (with the error) and once when it
+        # works again (with None), so the interface can tell the user.
+        self.on_save_problem: Callable[[OSError | None], None] | None = None
         agent.on_change = self.autosave
 
     def save(self, agent: Agent | None = None) -> None:
@@ -163,9 +180,15 @@ class SessionBinding:
         try:
             self.save(agent)
         except OSError as exc:
+            first_failure = self.last_save_error is None
             self.last_save_error = exc
+            if first_failure and self.on_save_problem:
+                self.on_save_problem(exc)
         else:
+            recovered = self.last_save_error is not None
             self.last_save_error = None
+            if recovered and self.on_save_problem:
+                self.on_save_problem(None)
 
     def start_new(self) -> None:
         self.save()

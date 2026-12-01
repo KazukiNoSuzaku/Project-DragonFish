@@ -1,4 +1,4 @@
-// macOS (Apple Silicon). Also used on Linux until a linux.cjs exists.
+// macOS (Apple Silicon).
 
 const os = require("node:os");
 const path = require("node:path");
@@ -8,6 +8,7 @@ const home = os.homedir();
 
 module.exports = {
   name: "darwin",
+  weightsFormat: "mlx", // the engine here is MLX
 
   cliCandidates: () => [path.join(home, ".local", "bin", "dragonfish")],
   cliFileFilters: [],
