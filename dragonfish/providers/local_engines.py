@@ -117,6 +117,7 @@ def start_local(
     settings: Settings,
     confirm_download: Callable[[ModelChoice, Path], bool],
     loading: Callable[[str], AbstractContextManager[Any]] | None = None,
+    progress: local_models.Progress | None = None,
 ) -> tuple[LocalProvider, Settings]:
     """Pick engine and model, download if needed (after `confirm_download`), and load it.
 
@@ -132,13 +133,14 @@ def start_local(
         local_model_file=choice.file,
         local_context=choice.context,
         local_gpu_layers=gpu_layers(settings, choice, budgets),
+        local_model_reason=choice.reason,
     )
     try:
         path = local_models.find_weights(settings, choice)
         if path is None:
             if not confirm_download(choice, local_models.model_dir(settings, choice.repo)):
                 raise ProviderError("Local model not downloaded.")
-            path = local_models.download(settings, choice)
+            path = local_models.download(settings, choice, progress)
         provider_class = engine.provider()
         status = loading or (lambda _message: nullcontext())
         with status(f"Loading {settings.display_model} into memory…"):

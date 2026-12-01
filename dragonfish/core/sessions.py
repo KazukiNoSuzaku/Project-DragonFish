@@ -7,14 +7,18 @@ every step, so a crash loses at most the step in progress.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import secrets
 import tempfile
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from dragonfish.platform.files import read_text, replace_file
 
 if TYPE_CHECKING:
     from dragonfish.core.agent import Agent
@@ -99,9 +103,15 @@ class SessionStore:
         }
         self.dir.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.dir, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, ensure_ascii=False)
-        os.replace(tmp, self.path(meta.id))  # atomic: readers never see a half-written file
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(data, fh, ensure_ascii=False)
+            # Atomic: readers never see a half-written file. Retries while Windows reports
+            # the file as in use (e.g. another thread listing the sessions).
+            replace_file(tmp, self.path(meta.id))
+        finally:
+            with contextlib.suppress(FileNotFoundError, PermissionError):
+                os.unlink(tmp)  # only still there if the save failed
 
     def list(self, workspace: Path | None = None) -> list[SessionMeta]:
         metas = []
@@ -127,11 +137,24 @@ class SessionStore:
         raise KeyError(f"{len(matches)} sessions match {key!r}; use more of the id.")
 
     def load(self, session_id: str) -> LoadedSession:
-        data = json.loads(self.path(session_id).read_text("utf-8"))
+        data = json.loads(read_text(self.path(session_id)))
         return LoadedSession(SessionMeta(**data["meta"]), data["messages"], data["archived"])
 
     def delete(self, session_id: str) -> None:
         self.path(session_id).unlink(missing_ok=True)
+
+
+def save_problem_message(error: OSError | None) -> tuple[str, str]:
+    """(level, text) telling the user that saving failed, or that it works again."""
+    if error is None:
+        return "info", "Saving works again; this conversation is saved."
+    reason = error.strerror or str(error)
+    return (
+        "warning",
+        f"This conversation can't be saved ({reason}). DragonFish keeps working, but if you "
+        "close it now the conversation is lost. Free up disk space or check the "
+        "~/.dragonfish folder.",
+    )
 
 
 class SessionBinding:
@@ -141,11 +164,31 @@ class SessionBinding:
         self.store = store
         self.agent = agent
         self.meta = store.new(agent.settings.workspace, agent.settings.display_model)
-        agent.on_change = self.save
+        self.last_save_error: OSError | None = None  # set when an automatic save failed
+        # Called once when automatic saving starts failing (with the error) and once when it
+        # works again (with None), so the interface can tell the user.
+        self.on_save_problem: Callable[[OSError | None], None] | None = None
+        agent.on_change = self.autosave
 
     def save(self, agent: Agent | None = None) -> None:
         a = agent or self.agent
         self.store.save(self.meta, a.messages, a.archived)
+
+    def autosave(self, agent: Agent | None = None) -> None:
+        """Save after an agent step. A failure must not stop the agent's work: it is recorded,
+        and the next step's save writes the whole history again anyway."""
+        try:
+            self.save(agent)
+        except OSError as exc:
+            first_failure = self.last_save_error is None
+            self.last_save_error = exc
+            if first_failure and self.on_save_problem:
+                self.on_save_problem(exc)
+        else:
+            recovered = self.last_save_error is not None
+            self.last_save_error = None
+            if recovered and self.on_save_problem:
+                self.on_save_problem(None)
 
     def start_new(self) -> None:
         self.save()

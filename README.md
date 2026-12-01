@@ -113,7 +113,8 @@ exact change first. Answer `y` (yes), `n` (no) or `a` (always allow this tool fo
 | Option | What it does |
 |---|---|
 | `--effort medium` | Faster replies: turns off the model's step-by-step thinking |
-| `--local-model <id>` | Use a different MLX model from Hugging Face (see below) |
+| `--local-model <id>` | Use a different model from Hugging Face (see below) |
+| `--models-dir <folder>` | Keep downloaded models in another folder (e.g. on a bigger drive) |
 | `--resume [id]` | Continue the last conversation in this folder (or a specific one) |
 | `--mode ask` / `auto-edit` / `yolo` | How much to ask before acting (see below) |
 | `--workspace <folder>` | Work on a different folder without `cd`-ing into it |
@@ -184,9 +185,27 @@ page. It runs the same agent as the terminal version.
 The app runs the `dragonfish` command in the background, so **do the Setup steps above
 first** (install `dragonfish` and download the model).
 
-### Option A: build the installer (`.dmg`)
+### Option A: build the installer
 
 Needs [Node.js](https://nodejs.org) 22.12 or newer (`node --version` to check).
+
+**Windows 10/11** (`.exe` installer, x64):
+
+```powershell
+cd desktop
+npm install
+npm run dist:win
+```
+
+This creates `desktop\release\DragonFish-Setup-0.1.0-x64.exe`. It installs for your user only
+(in `%LOCALAPPDATA%\Programs`), so it needs no administrator rights, and adds a Start menu
+entry and an uninstaller. The installer is not code-signed yet, so Windows SmartScreen may say
+"Windows protected your PC": click **More info → Run anyway**. (To sign it, set `CSC_LINK` and
+`CSC_KEY_PASSWORD` to your certificate before `npm run dist:win`.) Installed copies check this
+repository's GitHub Releases for updates and offer to restart into a new version once it has
+downloaded.
+
+**macOS** (`.dmg`, Apple Silicon):
 
 ```bash
 cd desktop
@@ -194,7 +213,7 @@ npm install
 npm run dist
 ```
 
-This creates `desktop/release/DragonFish-0.1.0-arm64.dmg` (about 120 MB; Apple Silicon only).
+This creates `desktop/release/DragonFish-0.1.0-arm64.dmg` (about 120 MB).
 Open it and drag **DragonFish** into **Applications**.
 
 The app is not signed with an Apple Developer ID, so the first time you open it macOS blocks
@@ -222,15 +241,23 @@ For app development, `npm run dev` starts it with live reload.
 
 - When the window opens, choose a project folder. The app starts DragonFish in the background
   (it loads the model, which takes a few seconds) and connects to it.
-- **File → Open Folder…** (⌘O) switches to another project.
-- **Settings** (⌘, or the ⚙ button, or click the model name in the status bar):
-  - **Model**: Qwen3.5 9B (default), Qwen3.5 4B, or any other MLX model from Hugging Face.
-    A model you haven't used before is downloaded when you save (the loading screen shows
-    the progress).
+- If the `dragonfish` command is missing or too old for the app, the app shows the commands
+  that install or update it, with Copy buttons, and a **Check again** button.
+- **File → Open Folder…** (⌘O / Ctrl+O) switches to another project. On Windows the menu is
+  the ☰ button at the top left.
+- **Settings** (⌘, / Ctrl+, or the ⚙ button, or click the model name in the status bar):
+  - **Model**: **Automatic** (default: the largest model that runs well on this computer, the
+    same choice the CLI makes), a listed size, or any other Hugging Face model (MLX on a Mac,
+    GGUF elsewhere). A model you haven't used before is downloaded when you save; a progress
+    screen shows how far it has got, and a cancelled download resumes next time.
+  - **Models folder**: where models are stored, with the free space on that drive. Choose
+    another drive if yours is nearly full.
+  - **Graphics card** (Windows): whether the model runs on your NVIDIA GPU, and the command
+    that switches to the faster CUDA build when it doesn't.
   - **Reasoning**: thinking on (best results) or off (faster).
   - **Default permission mode**: ask, auto-edit or yolo.
-  - **Appearance**: System (follows macOS), Sumi Ink (light: ink on washi paper) or
-    Pearl Glow (dark: pearl and gold on black). This one applies immediately.
+  - **Theme**: Match system (follows light/dark mode), Sumi Ink (light: ink on washi paper),
+    Pearl Glow (dark: pearl and gold on black) and more. This one applies immediately.
 
   Saving restarts the agent with the new settings, and your conversation stays open.
 - Approval cards accept keyboard shortcuts: **Y** allow, **A** always allow, **N** deny.
@@ -271,14 +298,22 @@ Any model is downloaded on first use, the same way as the default.
 
 ### Using your GPU on Windows
 
-The default install runs on the CPU, so it works on every PC. With an NVIDIA GPU, install the
-CUDA build instead (for any other GPU, replace `cu124` with `vulkan`):
+The default install runs on the CPU, so it works on every PC. With an NVIDIA GPU, close
+DragonFish (the app and any terminal sessions), then install the CUDA build together with the
+CUDA runtime it needs (about 1.5 GB in total; no CUDA Toolkit required):
 
 ```powershell
-uv tool install --editable ".[local]" --force --reinstall-package llama-cpp-python --index llama-cpp-cpu=https://abetlen.github.io/llama-cpp-python/whl/cu124
+uv tool install --editable ".[local]" --force --reinstall-package llama-cpp-python --index llama-cpp-cpu=https://abetlen.github.io/llama-cpp-python/whl/cu124 --with "nvidia-cuda-runtime-cu12==12.4.*" --with "nvidia-cublas-cu12==12.4.*"
 ```
 
 DragonFish then puts the whole model on the GPU, and picks a bigger model if the GPU has room.
+(If you have NVIDIA's CUDA Toolkit 12.4 or newer installed, the two `--with` options are not
+needed.) For a non-NVIDIA GPU, use the Vulkan build: replace `cu124` with `vulkan` and leave
+out the `--with` options. To go back to the CPU build:
+
+```powershell
+uv tool install --editable ".[local]" --force --reinstall-package llama-cpp-python
+```
 
 ---
 

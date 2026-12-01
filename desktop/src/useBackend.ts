@@ -4,7 +4,9 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import type {
   AgentEvent,
   AppSettings,
+  BackendProblem,
   ClientMessage,
+  DownloadProgress,
   FileEntry,
   MemoryFile,
   Mode,
@@ -22,7 +24,17 @@ export type Item =
   | { kind: "notice"; level: "info" | "warning" | "error"; message: string }
   | { kind: "compacted"; tokensBefore: number; summary: string };
 
-export type Connection = "starting" | "connecting" | "connected" | "error" | "no-workspace";
+export type Connection = "starting" | "connecting" | "connected" | BackendProblem;
+
+// The oldest engine protocol this app works with (dragonfish/server/protocol.py). An older
+// engine gets the "update the engine" screen; a newer one is fine.
+export const MIN_PROTOCOL = 2;
+
+/** A download being shown on the progress screen, with when it started (for the ETA). */
+export interface Download extends DownloadProgress {
+  startedAt: number;
+  startedDone: number; // bytes already there when this run started (a resumed download)
+}
 
 export interface UIState {
   connection: Connection;
@@ -41,6 +53,8 @@ export interface UIState {
   costUsd: number;
   toast: string | null;
   backendStatus: string | null;
+  download: Download | null;
+  updateVersion: string | null; // a downloaded app update, ready on restart
 }
 
 const initial: UIState = {
@@ -60,6 +74,8 @@ const initial: UIState = {
   costUsd: 0,
   toast: null,
   backendStatus: null,
+  download: null,
+  updateVersion: null,
 };
 
 type Action =
@@ -69,7 +85,9 @@ type Action =
   | { type: "answered"; id: string }
   | { type: "close_file" }
   | { type: "dismiss_toast" }
-  | { type: "backend_status"; message: string };
+  | { type: "backend_status"; message: string }
+  | { type: "backend_download"; progress: DownloadProgress }
+  | { type: "update_ready"; version: string };
 
 function upsertTool(items: Item[], id: string, patch: Partial<TranscriptTool & { running: boolean }>): Item[] {
   const index = items.findIndex((i) => i.kind === "tool" && i.id === id);
@@ -193,6 +211,7 @@ function reducer(state: UIState, action: Action): UIState {
         connection: action.connection,
         connectionError: action.error ?? null,
         backendStatus: action.connection === "connected" ? null : state.backendStatus,
+        download: action.connection === "connected" || action.connection === "starting" ? null : state.download,
       };
     case "user_message":
       return {
@@ -210,11 +229,28 @@ function reducer(state: UIState, action: Action): UIState {
       return { ...state, toast: null };
     case "backend_status":
       return { ...state, backendStatus: action.message };
+    case "backend_download": {
+      const p = action.progress;
+      const same = state.download && state.download.name === p.name && state.download.unit === p.unit;
+      const download: Download = same
+        ? { ...state.download!, ...p }
+        : { ...p, startedAt: Date.now(), startedDone: p.done };
+      return { ...state, download };
+    }
+    case "update_ready":
+      return { ...state, updateVersion: action.version };
     case "server": {
       const m = action.message;
       switch (m.type) {
         case "state": {
           const { transcript, type: _type, ...server } = m;
+          if ((m.protocol ?? 1) < MIN_PROTOCOL) {
+            return {
+              ...state,
+              connection: "too-old",
+              connectionError: `This DragonFish engine (${m.version ?? "an older version"}) is too old for this app.`,
+            };
+          }
           return {
             ...state,
             server,
@@ -252,8 +288,17 @@ export function useBackend() {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
   }, []);
 
+  // Each connect() takes a number; an attempt that is no longer the latest drops its result.
+  // Without this, two reconnects at once (e.g. Locate plus the restart event) both open a
+  // socket and every message arrives twice, and a cancelled download's "engine stopped"
+  // error replaces the "Download cancelled" message.
+  const attempt = useRef(0);
+
   const connect = useCallback(async () => {
-    socket.current?.close();
+    const mine = ++attempt.current;
+    const previous = socket.current;
+    socket.current = null; // closing it is expected, not "lost connection"
+    previous?.close();
     dispatch({ type: "connection", connection: "connecting" });
     const bridge = window.dragonfish;
     if (!bridge) {
@@ -261,13 +306,9 @@ export function useBackend() {
       return;
     }
     const info = await bridge.getBackend();
+    if (mine !== attempt.current) return; // superseded or cancelled meanwhile
     if (info.error) {
-      const noWorkspace = info.error.includes("not running");
-      dispatch({
-        type: "connection",
-        connection: noWorkspace ? "no-workspace" : "error",
-        error: info.error,
-      });
+      dispatch({ type: "connection", connection: info.kind ?? "error", error: info.error });
       return;
     }
     const ws = new WebSocket(`ws://127.0.0.1:${info.port}/ws?token=${encodeURIComponent(info.token ?? "")}`);
@@ -277,7 +318,10 @@ export function useBackend() {
       ws.send(JSON.stringify({ type: "hello" }));
       ws.send(JSON.stringify({ type: "list_files" }));
     };
-    ws.onmessage = (e) => dispatch({ type: "server", message: JSON.parse(e.data) as ServerMessage });
+    ws.onmessage = (e) => {
+      if (socket.current !== ws) return; // a socket that has been replaced
+      dispatch({ type: "server", message: JSON.parse(e.data) as ServerMessage });
+    };
     ws.onclose = () => {
       if (socket.current === ws) {
         dispatch({ type: "connection", connection: "error", error: "Lost connection to the backend." });
@@ -287,14 +331,16 @@ export function useBackend() {
 
   useEffect(() => {
     connect();
-    window.dragonfish?.onBackendExit((message) =>
-      dispatch({ type: "connection", connection: "error", error: message }),
+    window.dragonfish?.onBackendExit((message, kind) =>
+      dispatch({ type: "connection", connection: kind ?? "error", error: message }),
     );
     window.dragonfish?.onBackendRestarted(() => {
       dispatch({ type: "connection", connection: "starting" });
       connect();
     });
     window.dragonfish?.onBackendStatus((message) => dispatch({ type: "backend_status", message }));
+    window.dragonfish?.onBackendDownload((progress) => dispatch({ type: "backend_download", progress }));
+    window.dragonfish?.onUpdateReady((version) => dispatch({ type: "update_ready", version }));
     return () => socket.current?.close();
   }, [connect]);
 
@@ -333,6 +379,30 @@ export function useBackend() {
       }
     },
     reconnect: connect,
+    /** Start the engine again (after installing or updating it, or switching to the GPU). */
+    async restartEngine() {
+      const old = socket.current;
+      socket.current = null; // the old backend is about to stop; don't report that as an error
+      old?.close();
+      dispatch({ type: "connection", connection: "starting" });
+      await window.dragonfish?.restartBackend();
+      connect();
+    },
+    async locateCli() {
+      // On success the main process restarts the backend and sends backend:restarted, whose
+      // handler reconnects. Connecting here as well would open a second socket.
+      await window.dragonfish?.locateCli();
+    },
+    /** Cancel a model download: stop the engine. The partial file is kept and resumed later. */
+    async cancelDownload() {
+      attempt.current++; // the pending connect will see the engine stop: ignore its error
+      await window.dragonfish?.stopBackend();
+      dispatch({
+        type: "connection",
+        connection: "error",
+        error: "Download cancelled. It carries on where it stopped the next time the engine starts (Try again).",
+      });
+    },
     async saveSettings(settings: AppSettings): Promise<string | null> {
       const old = socket.current;
       socket.current = null; // the backend restarts with the new settings

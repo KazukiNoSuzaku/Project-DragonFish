@@ -68,22 +68,32 @@ def total_ram_gb() -> float:
 
 
 @functools.cache
-def nvidia_vram_gb() -> float:
-    """Memory of the largest NVIDIA GPU, or 0.0 when there is none (or no driver tools)."""
+def nvidia_gpu() -> tuple[str, float] | None:
+    """(name, memory in GB) of the NVIDIA GPU with the most memory, or None (no GPU or driver)."""
     smi = shutil.which("nvidia-smi")
     if not smi:
-        return 0.0
+        return None
     try:
         out = subprocess.run(
-            [smi, "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+            [smi, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
             capture_output=True,
             text=True,
             timeout=5,
         ).stdout
     except (OSError, subprocess.SubprocessError):
-        return 0.0
-    sizes = [int(m) for m in re.findall(r"\d+", out)]
-    return round(max(sizes) / 1024, 1) if sizes else 0.0
+        return None
+    gpus = []
+    for line in out.splitlines():
+        name, _, memory = line.rpartition(",")
+        if name.strip() and memory.strip().isdigit():
+            gpus.append((name.strip(), round(int(memory) / 1024, 1)))
+    return max(gpus, key=lambda gpu: gpu[1]) if gpus else None
+
+
+def nvidia_vram_gb() -> float:
+    """Memory of the largest NVIDIA GPU, or 0.0 when there is none (or no driver tools)."""
+    gpu = nvidia_gpu()
+    return gpu[1] if gpu else 0.0
 
 
 def is_store_stub(path: str | Path) -> bool:

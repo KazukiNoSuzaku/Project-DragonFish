@@ -47,6 +47,12 @@ class Settings:
     local_engine: str = "auto"  # auto | mlx (Apple Silicon) | llamacpp (everything else)
     local_model: str | None = None  # Hugging Face repo id; None = sized to this machine
     local_model_file: str | None = None  # GGUF file inside the repo (llama.cpp only)
+    # Where downloaded models live; None = <data_dir>/models. Lets a PC with a small C: drive
+    # keep the multi-GB weights on another drive.
+    models_dir: Path | None = None
+    # Why this model was chosen ("picked for 16 GB of RAM"). Filled in when the model starts;
+    # shown by the desktop app. Not a config-file key.
+    local_model_reason: str | None = None
     local_context: int | None = None  # tokens; None = the chosen model's default
     # llama.cpp layers on the GPU: -1 = auto (all, if the model was sized for a measured GPU;
     # otherwise none), or an exact number of layers (0 = CPU only).
@@ -92,10 +98,17 @@ class Settings:
         # Normalise the workspace once so every path check compares resolved paths.
         object.__setattr__(self, "workspace", Path(self.workspace).expanduser().resolve())
         object.__setattr__(self, "data_dir", Path(self.data_dir).expanduser())
+        if self.models_dir is not None:
+            object.__setattr__(self, "models_dir", Path(self.models_dir).expanduser())
+
+    @property
+    def models_root(self) -> Path:
+        """The folder that holds one subfolder per downloaded model."""
+        return self.models_dir or self.data_dir / "models"
 
 
-_FILE_KEYS = {f.name for f in fields(Settings)}
-_PATH_KEYS = {"workspace", "data_dir"}
+_FILE_KEYS = {f.name for f in fields(Settings)} - {"local_model_reason"}
+_PATH_KEYS = {"workspace", "data_dir", "models_dir"}
 
 
 def _read_config_file(path: Path) -> dict[str, Any]:
@@ -124,6 +137,7 @@ def load_settings(args: Any = None, *, config_file: Path | None = None) -> Setti
             "workspace": getattr(args, "workspace", None),
             "provider": "local" if getattr(args, "local", False) else None,
             "local_model": getattr(args, "local_model", None),
+            "models_dir": getattr(args, "models_dir", None),
         }
         overrides.update({k: v for k, v in cli.items() if v is not None})
     return replace(base, **overrides)

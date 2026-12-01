@@ -19,11 +19,14 @@ dependencies = [
 # Run a local open model (Qwen) in-process: uv sync --extra local
 # The engine depends on the machine: MLX on Apple Silicon, llama.cpp everywhere else.
 local = [
-    "huggingface-hub>=0.30",
+    "huggingface-hub>=1.1.0",  # 1.1.0: hf_hub_download(tqdm_class=...) for progress
     "jinja2>=3.1",
     "mlx-lm>=0.28; sys_platform == 'darwin' and platform_machine == 'arm64'",
-    # 0.3.38's prebuilt CPU wheel crashes on CPUs without AVX-512 (illegal instruction).
-    "llama-cpp-python>=0.3.36,!=0.3.38; sys_platform != 'darwin' or platform_machine != 'arm64'",
+    # Capped at 0.3.36: the prebuilt wheels from 0.3.37 on (0.3.37 CUDA, 0.3.38 CPU) are built
+    # with AVX-512 and crash with an illegal instruction on CPUs without it, which includes
+    # most Intel laptop and desktop chips. Raise the cap only after checking a newer wheel's
+    # llama_print_system_info() shows no AVX512 = 1.
+    "llama-cpp-python>=0.3.36,<0.3.37; sys_platform != 'darwin' or platform_machine != 'arm64'",
 ]
 
 # Prebuilt llama.cpp wheels for Windows, so installing there never needs a C++ compiler. The

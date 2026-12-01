@@ -52,6 +52,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--local-model",
         help="Hugging Face model repo id (default: a Qwen3.5 size picked for this machine)",
     )
+    parser.add_argument(
+        "--models-dir",
+        type=Path,
+        help="folder for downloaded models (default: ~/.dragonfish/models)",
+    )
     return parser
 
 
@@ -88,11 +93,13 @@ def _start_local(settings: Settings, interactive: bool = True) -> tuple[Provider
     from dragonfish.providers.local_models import ModelChoice
 
     console = Console(stderr=True)
+    downloading = {"name": ""}  # the file being fetched, for the app's progress screen
 
     def confirm(choice: ModelChoice, target: Path) -> bool:
         size = f" (about {choice.size_gb:g} GB)" if choice.size_gb else ""
         name = choice.file or choice.repo
         if not interactive:
+            downloading["name"] = name
             _status(f"Downloading {name}{size} (first use only; this can take a while)…")
             return True
         console.print(
@@ -107,14 +114,26 @@ def _start_local(settings: Settings, interactive: bool = True) -> tuple[Provider
         _status(message)
         return nullcontext()
 
-    return start_local(settings, confirm, loading=loading)
+    def progress(done: int, total: int | None, unit: str) -> None:
+        _emit(
+            {"download": {"name": downloading["name"], "done": done, "total": total, "unit": unit}}
+        )
+
+    # The CLI keeps huggingface_hub's own progress bar; the app gets JSON lines instead.
+    return start_local(
+        settings, confirm, loading=loading, progress=None if interactive else progress
+    )
 
 
 def _status(message: str) -> None:
     """A progress line for the desktop app, which reads the backend's stdout."""
+    _emit({"status": message})
+
+
+def _emit(message: dict[str, Any]) -> None:
     import json
 
-    print(json.dumps({"status": message}), flush=True)
+    print(json.dumps(message), flush=True)
 
 
 def run_headless(agent: Agent, prompt: str) -> int:
